@@ -1,0 +1,13 @@
+{
+  "schema": "energyinfra-fixed-trace-serving-v1",
+  "static_config": "configs/experiments/thor_model_scale_7b_pilot_v2.json",
+  "parent_run_dir": "data/protocol_v2/thor_model_scale_v2b/7b_pilot",
+  "calibration_trace_dir": "data/protocol_v2/thor_model_scale_ttft_trace_v1/7b",
+  "output_dir": "data/protocol_v2/thor_model_scale_ttft_serving_v1/7b",
+  "trace": "model_scale_ttft",
+  "scenario": "interactive_1s",
+  "tpot_slo_ms": 75,
+  "duration_s": 600,
+  "required_observed_attainment": 0.95,
+  "strategies": ["dynamic", "max_clock", "max_clock_idle_dynamic", "min_energy", "min_power"]
+}

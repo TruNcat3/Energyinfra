@@ -1,0 +1,41 @@
+{
+  "schema": "energyinfra-thor-joint-resource-power-v1",
+  "runtime": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "compatibility_reason": "Pinned Thor llama.cpp runtime",
+    "binding_tag": "v0.3.35",
+    "binding_commit": "3691546f1c9e0c1bf93323dff02230bd959cf562",
+    "cuda_architectures": "110",
+    "source_dir": "third_party/llama.cpp-4df29be4f4c3",
+    "build_dir": "build/llama.cpp-4df29be4f4c3-thor-make",
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-make/bin/llama-server",
+    "batched_bench_binary": "build/llama.cpp-4df29be4f4c3-thor-make/bin/llama-batched-bench"
+  },
+  "model": {
+    "path": "models/staged/qwen25_20b_q4/Qwen2.5-20B-random-v152064-Q4_K_M.gguf",
+    "quality_scope": "random weights; systems behavior only"
+  },
+  "output_dir": "data/protocol_v2/20b_strategy_resource_screen",
+  "hardware_points": {
+    "queue_power_min": {"mode": "cap", "gpu_hz": 1485000000, "emc_hz": 4266000000, "cpu_khz": 1458000, "cpu_floor_khz": 486000},
+    "balanced_cap": {"mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000, "cpu_floor_khz": 972000},
+    "memory_aware_cap": {"mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000, "cpu_floor_khz": 486000},
+    "lock1485": {"mode": "isolated", "gpu_hz": 1485000000, "emc_hz": 4266000000, "cpu_khz": 1458000, "cpu_mode": "lock"},
+    "native_dynamic": {"mode": "dynamic"},
+    "max_clock": {"mode": "max_clock"}
+  },
+  "pilot": {
+    "per_slot_context_tokens": 4096,
+    "utilization_surface": {"parallel_slots": [1, 2, 4], "closed_loop_concurrency": [1, 2, 4], "n_batch": 512, "n_ubatch": 256},
+    "prefill_microbatch_surface": {"parallel_slots": 4, "closed_loop_concurrency": 4, "n_batch": [256, 512, 1024], "n_ubatch": [128, 256, 512], "workloads": [[64, 64], [512, 512]]},
+    "workloads": [[64, 64], [512, 512]],
+    "repeats": 3,
+    "job_timeout_s": 600
+  },
+  "slo_profiles": [
+    {"name": "interactive_1p5s", "ttft_ms": 1500, "tpot_ms": 75},
+    {"name": "relaxed_2s", "ttft_ms": 2000, "tpot_ms": 100}
+  ],
+  "measurement_rules": {"fixed_prompt_and_output_tokens": true, "include_queue_delay_in_ttft": true, "energy_scope": "tegrastats VIN input", "primary_energy_metric": "joules_per_completed_output_token", "required_joint_slo_attainment": 0.95}
+}

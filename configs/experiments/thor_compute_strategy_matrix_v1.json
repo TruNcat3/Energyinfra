@@ -1,0 +1,40 @@
+{
+  "schema": "energyinfra-thor-compute-strategy-matrix-v1",
+  "seed": 20261105,
+  "models": [
+    {"id": "qwen25_14b_dense", "model_config": "configs/models/qwen2.5_14b_random_full_v1.json", "family": "dense", "stage": "anchor"},
+    {"id": "qwen3moe_13b_a18b", "model_config": "configs/models/qwen3moe_13b_a18b_random_v1.json", "family": "moe", "stage": "anchor"},
+    {"id": "qwen25_20b_dense", "model_config": "configs/models/qwen2.5_20b_random_full_v1.json", "family": "dense", "stage": "scale_gate"}
+  ],
+  "hardware": {
+    "gpu_hz": [621000000, 864000000, 1116000000, 1359000000, 1485000000, 1575000000],
+    "emc_hz": [665600000, 2750000000, 3200000000, 4266000000],
+    "cpu_floor_khz": [486000, 972000, 1458000],
+    "cpu_khz": [1458000, 2601000]
+  },
+  "runtime": {
+    "n_batch": [256, 512, 1024],
+    "n_ubatch": [128, 256, 512],
+    "parallel_slots": [1, 2, 4],
+    "closed_loop_concurrency": [1, 2, 4],
+    "context_tokens": [4096, 8192]
+  },
+  "placement": {
+    "dense_gpu_layers": ["all", "partial"],
+    "moe_cpu_layers": [0, 2, 4, 8]
+  },
+  "phase": [
+    {"id": "static_dynamic", "prefill": "dynamic", "decode": "dynamic", "min_output_tokens": 0},
+    {"id": "static_max_clock", "prefill": "max_clock", "decode": "max_clock", "min_output_tokens": 0},
+    {"id": "prefill_max_decode_balanced", "prefill": "max_clock", "decode": "g1359_e3200_c972", "min_output_tokens": 128},
+    {"id": "prefill_high_decode_memory_aware", "prefill": "g1575_e4266_c2601", "decode": "g1116_e2750_c972", "min_output_tokens": 256}
+  ],
+  "workloads": [[64, 64], [512, 512], [1024, 512], [2048, 128]],
+  "slo_profiles": [
+    {"id": "strict", "ttft_ms": 500, "tpot_ms": 30},
+    {"id": "interactive", "ttft_ms": 1000, "tpot_ms": 50},
+    {"id": "relaxed", "ttft_ms": 2000, "tpot_ms": 100}
+  ],
+  "measurement": {"repeats": 3, "required_attainment": 0.95, "energy_scope": "tegrastats VIN input"},
+  "gates": {"stage1a": "resource_screen_no_energy", "stage1b": "serving_energy_and_slo", "scale_gate": "single_model_load_and_fixed_work_before_full_screen"}
+}

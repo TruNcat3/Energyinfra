@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Thermal-SLO Feedback Controller (Phase 13, P2)
 
@@ -121,6 +121,10 @@ class ControllerConfig:
 
     # Pareto strategy for initial cap selection
     initial_cap_strategy: str = 'pareto'
+
+    # Supplied by the platform profile in the serving entry point.
+    emc_cap_mhz: int = 3199
+    cpu_cap_mhz: int = 1036
 
 
 @dataclass
@@ -268,6 +272,7 @@ class ThermalSLOCapController:
         else:
             cap = self.config.gpu_caps[-1]
 
+        self._write_hardware_cap(cap)
         self._current_cap_mhz = cap
         self._last_cap_change_time = time.time()
 
@@ -479,6 +484,7 @@ class ThermalSLOCapController:
 
     def _apply_cap_change(self, new_cap: int, timestamp: float, state: WindowState):
         """Apply a cap change to hardware and update internal state."""
+        self._write_hardware_cap(new_cap)
         state.prev_cap_mhz = self._current_cap_mhz
         state.current_cap_mhz = new_cap
         self._current_cap_mhz = new_cap
@@ -487,16 +493,16 @@ class ThermalSLOCapController:
         self._cap_switch_count += 1
         state.cap_switch_count = self._cap_switch_count
 
-        # Apply to hardware if controller available
+    def _write_hardware_cap(self, cap: int):
+        """Confirm hardware writes before committing controller state."""
         if self.cap_controller:
-            try:
-                self.cap_controller.set_cap(
-                    gpu_cap_mhz=new_cap,
-                    emc_cap_mhz=3199,
-                    cpu_cap_mhz=1036,
-                )
-            except Exception as e:
-                logger.error(f"Hardware cap change failed: {e}")
+            result = self.cap_controller.set_cap(
+                gpu_cap_mhz=cap,
+                emc_cap_mhz=self.config.emc_cap_mhz,
+                cpu_cap_mhz=self.config.cpu_cap_mhz,
+            )
+            if not result.get('ok', False):
+                raise RuntimeError(f"Hardware cap change failed: {result}")
 
     def get_state(self) -> Dict:
         """Get current controller state summary."""

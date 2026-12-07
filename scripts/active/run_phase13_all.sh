@@ -36,9 +36,12 @@
 
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-cd "$REPO_ROOT"
-PYTHON="$PY"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
+PYTHON="${PYTHON:-$PROJECT_DIR/.venv-thor/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+    PYTHON="python3"
+fi
 mkdir -p logs data/serving_benchmark data/cap_profiling figures/phase13_analysis
 
 # ── Defaults ──

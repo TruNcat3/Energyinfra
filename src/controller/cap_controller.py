@@ -1,309 +1,400 @@
 #!/usr/bin/env python3
-"""
-Cap Controller for Jetson Devices
+"""Thor/Orin frequency controller with lock, cap, and dynamic modes."""
 
-Provides three frequency control modes:
-- lock mode: Force exact frequency (for offline profiling)
-- cap mode: Set frequency upper bound with dynamic governor (for online control)
-- dynamic mode: Restore default dynamic governors (for baseline)
+from __future__ import annotations
 
-Key insight: cap mode does NOT force exact frequency. It sets max_freq while
-keeping the governor dynamic, so actual frequency may be lower than the cap.
-This is the intended behavior — the governor adapts to real-time load.
-
-Usage:
-    from src.controller.cap_controller import CapController
-
-    cc = CapController()
-
-    # Offline profiling: lock exact frequency
-    cc.lock_config(gpu_mhz=816, emc_mhz=204, cpu_mhz=1036)
-
-    # Online control: set frequency cap
-    cc.set_cap(gpu_cap_mhz=1020, emc_cap_mhz=665, cpu_cap_mhz=1497)
-
-    # Restore defaults
-    cc.restore_dynamic()
-
-    # Read current state
-    state = cc.read_actual_state()
-"""
-
-import time
 import logging
-from typing import Dict, Optional
+import time
 from pathlib import Path
+from typing import Dict, Optional
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+from src.controller.jetson_sysfs import JetsonPaths
+
 logger = logging.getLogger(__name__)
 
-# ── Frequency tables ──
-GPU_FREQS_HZ = {
-    306: 306000000, 408: 408000000, 510: 510000000, 612: 612000000,
-    714: 714000000, 816: 816000000, 918: 918000000, 1020: 1020000000,
-    1122: 1122000000, 1224: 1224000000, 1300: 1300500000,
-}
-EMC_HZ = {204: 204000000, 665: 665600000, 2133: 2133000000, 3199: 3199000000}
-CPU_HZ = {1036: 1036800, 1497: 1497600}
-
-GPU_PATH = '/sys/devices/platform/bus@0/17000000.gpu/devfreq/17000000.gpu'
-CPU_PATH = '/sys/devices/system/cpu/cpu0/cpufreq'
-EMC_MAX = '/sys/kernel/debug/emc/max_rate'
-EMC_MIN = '/sys/kernel/debug/emc/min_rate'
-EMC_CLK = '/sys/kernel/debug/clk/emc/clk_rate'
-
 MIN_GPU_MHZ = 306
-MIN_EMC_MHZ = 204
-MIN_CPU_MHZ = 1036
-MAX_GPU_MHZ = 1300
-MAX_EMC_MHZ = 3199
-MAX_CPU_MHZ = 1497
+MIN_EMC_MHZ = 665
+MIN_CPU_MHZ = 972
+MAX_GPU_MHZ = 1575
+MAX_EMC_MHZ = 4266
+MAX_CPU_MHZ = 2601
 
 
 class CapController:
-    """Three-mode frequency controller: lock / cap / dynamic."""
+    """Frequency controller that works with runtime-discovered Jetson paths."""
 
-    def __init__(self):
-        self._mode = 'dynamic'
+    def __init__(self, paths: Optional[JetsonPaths] = None):
+        self.paths = paths or JetsonPaths.discover()
+        self._mode = "dynamic"
         self._last_lock: Dict = {}
         self._last_cap: Dict = {}
 
-    # ── Mode 1: Lock (profiling only) ──────────────────────────────────
-
     def lock_config(self, gpu_mhz: int, emc_mhz: int, cpu_mhz: int) -> Dict:
-        """
-        Force exact GPU/EMC/CPU frequencies. Uses performance governor.
-        Only for offline profiling — not for online control.
-        """
+        """Force exact frequencies where the kernel interface supports it."""
         t0 = time.monotonic()
-        actual_gpu = self._lock_gpu(gpu_mhz)
-        actual_emc = self._lock_emc(emc_mhz)
-        actual_cpu = self._lock_cpu(cpu_mhz)
-        latency_ms = (time.monotonic() - t0) * 1000
+        errors = []
+        values = {}
+        for name, func, value in (
+            ("gpu", self._lock_gpu, gpu_mhz),
+            ("emc", self._lock_emc, emc_mhz),
+            ("cpu", self._lock_cpu, cpu_mhz),
+        ):
+            try:
+                values[name] = func(value)
+            except (OSError, NotImplementedError, ValueError) as exc:
+                errors.append(f"{name}: {exc}")
+                values[name] = None
 
-        self._mode = 'lock'
-        self._last_lock = {
-            'target_gpu_mhz': gpu_mhz, 'target_emc_mhz': emc_mhz, 'target_cpu_mhz': cpu_mhz,
-            'actual_gpu_mhz': actual_gpu, 'actual_emc_mhz': actual_emc, 'actual_cpu_mhz': actual_cpu,
-            'apply_latency_ms': round(latency_ms, 1),
-            'governor_gpu': 'performance', 'governor_cpu': 'userspace',
+        self._mode = "lock"
+        time.sleep(0.05)
+        observed = self.read_actual_state()
+        observed_values = {
+            "gpu": observed.get("actual_gpu_mhz"),
+            "emc": observed.get("actual_emc_mhz"),
+            "cpu": observed.get("actual_cpu_mhz"),
         }
-        logger.info(f"LOCK: GPU={actual_gpu} EMC={actual_emc} CPU={actual_cpu} ({latency_ms:.0f}ms)")
-        return self._last_lock
-
-    # ── Mode 2: Cap (online control) ───────────────────────────────────
-
-    def set_cap(self, gpu_cap_mhz: int, emc_cap_mhz: int, cpu_cap_mhz: int,
-                gpu_min_mhz: int = MIN_GPU_MHZ, emc_min_mhz: int = MIN_EMC_MHZ,
-                cpu_min_mhz: int = MIN_CPU_MHZ) -> Dict:
-        """
-        Set frequency upper bounds.
-        Note: Jetson GPU devfreq simple_ondemand does NOT respect max_freq under
-        load, so GPU uses performance governor + max_freq=cap. This means GPU
-        actually runs AT the cap frequency (not dynamically below it).
-        For EMC and CPU, the cap sets max_freq with min_freq left at minimum.
-        """
-        t0 = time.monotonic()
-        actual_gpu = self._cap_gpu(gpu_cap_mhz, gpu_min_mhz)
-        actual_emc = self._cap_emc(emc_cap_mhz, emc_min_mhz)
-        actual_cpu = self._cap_cpu(cpu_cap_mhz, cpu_min_mhz)
-        latency_ms = (time.monotonic() - t0) * 1000
-
-        self._mode = 'cap'
-        self._last_cap = {
-            'target_gpu_cap_mhz': gpu_cap_mhz, 'target_emc_cap_mhz': emc_cap_mhz,
-            'target_cpu_cap_mhz': cpu_cap_mhz,
-            'gpu_min_mhz': gpu_min_mhz, 'emc_min_mhz': emc_min_mhz, 'cpu_min_mhz': cpu_min_mhz,
-            'actual_gpu_mhz': actual_gpu, 'actual_emc_mhz': actual_emc, 'actual_cpu_mhz': actual_cpu,
-            'apply_latency_ms': round(latency_ms, 1),
-            'governor_gpu': self._read_gpu_governor(),
-            'governor_cpu': self._read_cpu_governor(),
-            'control_mode': 'cap',
+        expected_values = {
+            "gpu": self.paths.resolve_gpu_hz(gpu_mhz) // 1_000_000,
+            "emc": self.paths.resolve_emc_hz(emc_mhz) // 1_000_000,
+            "cpu": self.paths.resolve_cpu_hz(cpu_mhz) // 1_000,
         }
-        logger.info(f"CAP: GPU<={gpu_cap_mhz} EMC<={emc_cap_mhz} CPU<={cpu_cap_mhz} "
-                    f"(actual: {actual_gpu}/{actual_emc}/{actual_cpu} {latency_ms:.0f}ms)")
-        return self._last_cap
+        configured_values = self._read_configured_lock_values()
+        for name in ("gpu", "emc", "cpu"):
+            if values[name] is None:
+                continue
+            actual = observed_values[name]
+            expected = expected_values[name]
+            values[name] = actual
+            configured = configured_values.get(name)
+            if configured != expected:
+                errors.append(
+                    f"{name}: requested {expected} MHz, configured {configured} MHz"
+                )
 
-    # ── Mode 3: Dynamic (restore defaults) ─────────────────────────────
-
-    def restore_dynamic(self) -> Dict:
-        """Restore default dynamic governors and full frequency range."""
-        t0 = time.monotonic()
-        self._restore_gpu_dynamic()
-        self._restore_cpu_dynamic()
-        self._restore_emc_dynamic()
         latency_ms = (time.monotonic() - t0) * 1000
-
-        self._mode = 'dynamic'
-        state = self.read_actual_state()
-        state['apply_latency_ms'] = round(latency_ms, 1)
-        logger.info(f"DYNAMIC restored ({latency_ms:.0f}ms)")
+        state = {
+            "control_mode": "lock",
+            "target_gpu_mhz": gpu_mhz,
+            "target_emc_mhz": emc_mhz,
+            "target_cpu_mhz": cpu_mhz,
+            "actual_gpu_mhz": values["gpu"],
+            "actual_emc_mhz": values["emc"],
+            "actual_cpu_mhz": values["cpu"],
+            "configured_gpu_mhz": configured_values.get("gpu"),
+            "configured_emc_mhz": configured_values.get("emc"),
+            "configured_cpu_mhz": configured_values.get("cpu"),
+            "apply_latency_ms": round(latency_ms, 1),
+            "governor_gpu": self._read_gpu_governor(),
+            "governor_cpu": self._read_cpu_governor(),
+            "paths": self.paths.describe(),
+            "ok": not errors,
+        }
+        if errors:
+            state["errors"] = errors
+            logger.warning("LOCK was not fully applied: %s", "; ".join(errors))
+        else:
+            logger.info(
+                "LOCK: configured GPU=%s EMC=%s CPU=%s; "
+                "idle GPU=%s EMC=%s CPU=%s (%.0fms)",
+                configured_values.get("gpu"),
+                configured_values.get("emc"),
+                configured_values.get("cpu"),
+                values["gpu"],
+                values["emc"],
+                values["cpu"],
+                latency_ms,
+            )
+        self._last_lock = state
         return state
 
-    # ── Read state ──────────────────────────────────────────────────────
+    def _read_configured_lock_values(self) -> Dict[str, Optional[int]]:
+        """Read min/max lock boundaries, independent of instantaneous clocks."""
+        configured: Dict[str, Optional[int]] = {
+            "gpu": None,
+            "emc": None,
+            "cpu": None,
+        }
+
+        if self.paths.gpu_devfreq is not None:
+            minimum = JetsonPaths.read_int(self.paths.gpu_devfreq / "min_freq")
+            maximum = JetsonPaths.read_int(self.paths.gpu_devfreq / "max_freq")
+            if minimum is not None and maximum is not None and minimum == maximum:
+                configured["gpu"] = minimum // 1_000_000
+
+        if self.paths.emc_min is not None and self.paths.emc_max is not None:
+            minimum = JetsonPaths.read_int(self.paths.emc_min)
+            maximum = JetsonPaths.read_int(self.paths.emc_max)
+            if (
+                self.paths.emc_cap is None
+                and minimum is not None
+                and maximum is not None
+                and minimum == maximum
+            ):
+                configured["emc"] = minimum // 1_000_000
+        if self.paths.emc_cap is not None:
+            cap = JetsonPaths.read_int(self.paths.emc_cap)
+            if cap is not None:
+                configured["emc"] = cap // 1_000_000
+
+        if self.paths.cpu_policies:
+            minimum = JetsonPaths.read_int(
+                self.paths.cpu_policies[0] / "scaling_min_freq"
+            )
+            maximum = JetsonPaths.read_int(
+                self.paths.cpu_policies[0] / "scaling_max_freq"
+            )
+            if minimum is not None and maximum is not None and minimum == maximum:
+                configured["cpu"] = minimum // 1_000
+
+        return configured
+
+    def set_cap(
+        self,
+        gpu_cap_mhz: int,
+        emc_cap_mhz: int,
+        cpu_cap_mhz: int,
+        gpu_min_mhz: int = MIN_GPU_MHZ,
+        emc_min_mhz: int = MIN_EMC_MHZ,
+        cpu_min_mhz: int = MIN_CPU_MHZ,
+    ) -> Dict:
+        """Set upper bounds while retaining the platform dynamic governors."""
+        t0 = time.monotonic()
+        errors = []
+        values = {}
+        for name, func, value, minimum in (
+            ("gpu", self._cap_gpu, gpu_cap_mhz, gpu_min_mhz),
+            ("emc", self._cap_emc, emc_cap_mhz, emc_min_mhz),
+            ("cpu", self._cap_cpu, cpu_cap_mhz, cpu_min_mhz),
+        ):
+            try:
+                values[name] = func(value, minimum)
+            except (OSError, NotImplementedError, ValueError) as exc:
+                errors.append(f"{name}: {exc}")
+                values[name] = None
+
+        latency_ms = (time.monotonic() - t0) * 1000
+        self._mode = "cap"
+        state = {
+            "control_mode": "cap",
+            "target_gpu_cap_mhz": gpu_cap_mhz,
+            "target_emc_cap_mhz": emc_cap_mhz,
+            "target_cpu_cap_mhz": cpu_cap_mhz,
+            "gpu_min_mhz": gpu_min_mhz,
+            "emc_min_mhz": emc_min_mhz,
+            "cpu_min_mhz": cpu_min_mhz,
+            "actual_gpu_mhz": values["gpu"],
+            "actual_emc_mhz": values["emc"],
+            "actual_cpu_mhz": values["cpu"],
+            "emc_cap_mhz": self.paths.emc_cap_mhz(),
+            "apply_latency_ms": round(latency_ms, 1),
+            "governor_gpu": self._read_gpu_governor(),
+            "governor_cpu": self._read_cpu_governor(),
+            "paths": self.paths.describe(),
+            "ok": not errors,
+        }
+        if errors:
+            state["errors"] = errors
+            logger.warning("CAP was not fully applied: %s", "; ".join(errors))
+        else:
+            logger.info(
+                "CAP: GPU<=%s EMC<=%s CPU<=%s (%.0fms)",
+                gpu_cap_mhz, emc_cap_mhz, cpu_cap_mhz, latency_ms,
+            )
+        self._last_cap = state
+        return state
+
+    def restore_dynamic(self) -> Dict:
+        """Restore full ranges and native dynamic governors."""
+        t0 = time.monotonic()
+        errors = []
+        for name, func in (
+            ("gpu", self._restore_gpu_dynamic),
+            ("cpu", self._restore_cpu_dynamic),
+            ("emc", self._restore_emc_dynamic),
+        ):
+            try:
+                func()
+            except (OSError, NotImplementedError, ValueError) as exc:
+                errors.append(f"{name}: {exc}")
+
+        self._mode = "dynamic"
+        state = self.read_actual_state()
+        state["apply_latency_ms"] = round((time.monotonic() - t0) * 1000, 1)
+        state["ok"] = not errors
+        if errors:
+            state["errors"] = errors
+            logger.warning("DYNAMIC was not fully restored: %s", "; ".join(errors))
+        return state
 
     def read_actual_state(self) -> Dict:
-        """Read current frequency, governor, and temperature."""
-        gpu_freq = self._read_gpu_freq()
-        emc_freq = self._read_emc_freq()
-        cpu_freq = self._read_cpu_freq()
-        gpu_gov = self._read_gpu_governor()
-        cpu_gov = self._read_cpu_governor()
-        temp = self._read_temperature()
-
+        """Read current clocks, governors, temperature, and discovered paths."""
         return {
-            'control_mode': self._mode,
-            'actual_gpu_mhz': gpu_freq,
-            'actual_emc_mhz': emc_freq,
-            'actual_cpu_mhz': cpu_freq,
-            'governor_gpu': gpu_gov,
-            'governor_cpu': cpu_gov,
-            'temperature_c': temp,
+            "control_mode": self._mode,
+            "actual_gpu_mhz": self.paths.gpu_current_mhz(),
+            "actual_emc_mhz": self.paths.emc_current_mhz(),
+            "emc_cap_mhz": self.paths.emc_cap_mhz(),
+            "actual_cpu_mhz": self.paths.cpu_current_mhz(),
+            "governor_gpu": self._read_gpu_governor(),
+            "governor_cpu": self._read_cpu_governor(),
+            "temperature_c": self.paths.temperature_c(),
+            "paths": self.paths.describe(),
         }
 
     @property
     def mode(self) -> str:
         return self._mode
 
-    # ── GPU helpers ─────────────────────────────────────────────────────
+    def _lock_gpu(self, mhz: int) -> Optional[int]:
+        path = self._require(self.paths.gpu_devfreq, "GPU devfreq")
+        hz = self.paths.resolve_gpu_hz(mhz)
+        governor = self.paths.gpu_governor_for_lock()
+        if governor:
+            self._write(path / "governor", governor)
+        self._write_exact_pair(path / "min_freq", path / "max_freq", hz)
+        time.sleep(0.1)
+        return self.paths.gpu_current_mhz()
 
-    def _lock_gpu(self, mhz: int) -> int:
-        hz = GPU_FREQS_HZ.get(mhz, mhz * 1000000)
-        self._write(f'{GPU_PATH}/governor', 'performance')
-        self._write(f'{GPU_PATH}/max_freq', str(hz))
-        self._write(f'{GPU_PATH}/min_freq', str(hz))
-        time.sleep(0.3)
-        return self._read_gpu_freq()
-
-    def _cap_gpu(self, cap_mhz: int, min_mhz: int) -> int:
-        """
-        Set GPU frequency cap. Uses performance governor with max_freq=cap
-        because simple_ondemand does NOT respect max_freq under GPU load on Jetson.
-        The governor will run at max_freq (the cap), not dynamically below it.
-        """
-        cap_hz = GPU_FREQS_HZ.get(cap_mhz, cap_mhz * 1000000)
-        min_hz = GPU_FREQS_HZ.get(min_mhz, min_mhz * 1000000)
-        self._write(f'{GPU_PATH}/governor', 'performance')
-        self._write(f'{GPU_PATH}/max_freq', str(cap_hz))
-        self._write(f'{GPU_PATH}/min_freq', str(min_hz))
-        return self._read_gpu_freq()
+    def _cap_gpu(self, cap_mhz: int, min_mhz: int) -> Optional[int]:
+        path = self._require(self.paths.gpu_devfreq, "GPU devfreq")
+        cap_hz = self.paths.resolve_gpu_hz(cap_mhz)
+        min_hz = self.paths.resolve_gpu_hz(min_mhz)
+        if min_hz > cap_hz:
+            min_hz = cap_hz
+        governor = self.paths.gpu_governor_for_dynamic()
+        if governor:
+            self._write(path / "governor", governor)
+        self._write(path / "max_freq", str(cap_hz))
+        self._write(path / "min_freq", str(min_hz))
+        return self.paths.gpu_current_mhz()
 
     def _restore_gpu_dynamic(self):
-        min_hz = GPU_FREQS_HZ[MIN_GPU_MHZ]
-        max_hz = GPU_FREQS_HZ[MAX_GPU_MHZ]
-        self._write(f'{GPU_PATH}/min_freq', str(min_hz))
-        self._write(f'{GPU_PATH}/max_freq', str(max_hz))
-        try:
-            self._write(f'{GPU_PATH}/governor', 'simple_ondemand')
-        except OSError:
-            self._write(f'{GPU_PATH}/governor', 'performance')
+        path = self._require(self.paths.gpu_devfreq, "GPU devfreq")
+        available = self.paths.gpu_available_hz()
+        if available:
+            self._write(path / "min_freq", str(min(available)))
+            self._write(path / "max_freq", str(max(available)))
+        governor = self.paths.gpu_governor_for_dynamic()
+        if governor:
+            self._write(path / "governor", governor)
 
-    def _read_gpu_freq(self) -> int:
-        return int(self._read(f'{GPU_PATH}/cur_freq')) // 1000000
+    def _read_gpu_governor(self) -> Optional[str]:
+        if self.paths.gpu_devfreq is None:
+            return None
+        return self.paths.read_text(self.paths.gpu_devfreq / "governor")
 
-    def _read_gpu_governor(self) -> str:
-        return self._read(f'{GPU_PATH}/governor').strip()
+    def _lock_emc(self, mhz: int) -> Optional[int]:
+        if not self.paths.has_exact_emc_control and self.paths.emc_cap is None:
+            raise NotImplementedError(
+                "No EMC cap or exact EMC lock interface is available"
+            )
+        hz = self.paths.resolve_emc_hz(mhz)
+        # Thor's supported interface is the nvpmodel EMC cap.  The legacy
+        # debugfs min_rate/max_rate nodes may reject the maximum setpoint with
+        # EINVAL and do not reliably constrain EMC under CUDA load.
+        if self.paths.is_thor and self.paths.emc_cap is not None:
+            self._write(self.paths.emc_cap, str(hz))
+            time.sleep(0.1)
+            return self.paths.emc_current_mhz()
+        if self.paths.emc_cap is not None:
+            self._write(self.paths.emc_cap, str(hz))
+        if self.paths.has_exact_emc_control:
+            self._write_exact_pair(self.paths.emc_min, self.paths.emc_max, hz)
+        time.sleep(0.1)
+        return self.paths.emc_current_mhz()
 
-    # ── EMC helpers ─────────────────────────────────────────────────────
-
-    def _lock_emc(self, mhz: int) -> int:
-        hz = EMC_HZ.get(mhz, mhz * 1000000)
-        max_hz = max(EMC_HZ.values())
-        self._write(EMC_MAX, str(max_hz))
-        self._write(EMC_MIN, str(min(EMC_HZ.values())))
-        self._write(EMC_MIN, str(hz))
-        self._write(EMC_MAX, str(hz))
-        time.sleep(0.3)
-        return self._read_emc_freq()
-
-    def _cap_emc(self, cap_mhz: int, min_mhz: int) -> int:
-        cap_hz = EMC_HZ.get(cap_mhz, cap_mhz * 1000000)
-        min_hz = EMC_HZ.get(min_mhz, min_mhz * 1000000)
-        max_hz = max(EMC_HZ.values())
-        self._write(EMC_MAX, str(max_hz))
-        self._write(EMC_MIN, str(min_hz))
-        self._write(EMC_MAX, str(cap_hz))
-        return self._read_emc_freq()
+    def _cap_emc(self, cap_mhz: int, min_mhz: int) -> Optional[int]:
+        cap_hz = self.paths.resolve_emc_hz(cap_mhz)
+        min_hz = self.paths.resolve_emc_hz(min_mhz)
+        if self.paths.is_thor and self.paths.emc_cap is not None:
+            self._write(self.paths.emc_cap, str(cap_hz))
+            return self.paths.emc_current_mhz()
+        if self.paths.has_exact_emc_control:
+            if min_hz > cap_hz:
+                min_hz = cap_hz
+            self._write(self.paths.emc_max, str(self.paths.emc_default_max_hz))
+            self._write(self.paths.emc_min, str(min_hz))
+            self._write(self.paths.emc_max, str(cap_hz))
+        if self.paths.emc_cap is not None:
+            self._write(self.paths.emc_cap, str(cap_hz))
+        elif not self.paths.has_exact_emc_control:
+            raise FileNotFoundError("No EMC cap or exact-control interface found")
+        return self.paths.emc_current_mhz()
 
     def _restore_emc_dynamic(self):
-        self._write(EMC_MIN, str(min(EMC_HZ.values())))
-        self._write(EMC_MAX, str(max(EMC_HZ.values())))
+        if self.paths.emc_cap is not None:
+            self._write(self.paths.emc_cap, str(self.paths.emc_default_max_hz))
+        if self.paths.has_exact_emc_control and not self.paths.is_thor:
+            minimum = min(self.paths.emc_available_hz())
+            self._write(self.paths.emc_min, str(minimum))
+            self._write(self.paths.emc_max, str(self.paths.emc_default_max_hz))
 
-    def _read_emc_freq(self) -> int:
-        return int(self._read(EMC_CLK)) // 1000000
+    def _lock_cpu(self, mhz: int) -> Optional[int]:
+        if not self.paths.cpu_policies:
+            raise FileNotFoundError("No CPU cpufreq policy found")
+        hz = self.paths.resolve_cpu_hz(mhz)
+        governor = self.paths.cpu_governor_for_lock()
+        for policy in self.paths.cpu_policies:
+            if governor:
+                self._write(policy / "scaling_governor", governor)
+            self._write_exact_pair(
+                policy / "scaling_min_freq",
+                policy / "scaling_max_freq",
+                hz,
+            )
+        time.sleep(0.05)
+        return self.paths.cpu_current_mhz()
 
-    # ── CPU helpers ─────────────────────────────────────────────────────
-
-    def _lock_cpu(self, mhz: int) -> int:
-        hz = CPU_HZ.get(mhz, mhz * 1000)
-        for cpu in Path('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-            gov = cpu / 'cpufreq' / 'scaling_governor'
-            mx = cpu / 'cpufreq' / 'scaling_max_freq'
-            mn = cpu / 'cpufreq' / 'scaling_min_freq'
-            if gov.exists():
-                try:
-                    self._write(str(gov), 'userspace')
-                    self._write(str(mx), str(hz))
-                    self._write(str(mn), str(hz))
-                except PermissionError:
-                    pass
-        time.sleep(0.1)
-        return self._read_cpu_freq()
-
-    def _cap_cpu(self, cap_mhz: int, min_mhz: int) -> int:
-        cap_hz = CPU_HZ.get(cap_mhz, cap_mhz * 1000)
-        min_hz = CPU_HZ.get(min_mhz, min_mhz * 1000)
-        for cpu in Path('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-            gov = cpu / 'cpufreq' / 'scaling_governor'
-            mx = cpu / 'cpufreq' / 'scaling_max_freq'
-            mn = cpu / 'cpufreq' / 'scaling_min_freq'
-            if gov.exists():
-                try:
-                    self._write(str(gov), 'schedutil')
-                    self._write(str(mn), str(min_hz))
-                    self._write(str(mx), str(cap_hz))
-                except PermissionError:
-                    pass
-        return self._read_cpu_freq()
+    def _cap_cpu(self, cap_mhz: int, min_mhz: int) -> Optional[int]:
+        if not self.paths.cpu_policies:
+            raise FileNotFoundError("No CPU cpufreq policy found")
+        cap_hz = self.paths.resolve_cpu_hz(cap_mhz)
+        min_hz = self.paths.resolve_cpu_hz(min_mhz)
+        if min_hz > cap_hz:
+            min_hz = cap_hz
+        governor = self.paths.cpu_governor_for_dynamic()
+        for policy in self.paths.cpu_policies:
+            if governor:
+                self._write(policy / "scaling_governor", governor)
+            self._write(policy / "scaling_min_freq", str(min_hz))
+            self._write(policy / "scaling_max_freq", str(cap_hz))
+        return self.paths.cpu_current_mhz()
 
     def _restore_cpu_dynamic(self):
-        max_hz = max(CPU_HZ.values())
-        min_hz = min(CPU_HZ.values())
-        for cpu in Path('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-            gov = cpu / 'cpufreq' / 'scaling_governor'
-            mx = cpu / 'cpufreq' / 'scaling_max_freq'
-            mn = cpu / 'cpufreq' / 'scaling_min_freq'
-            if gov.exists():
-                try:
-                    self._write(str(gov), 'schedutil')
-                    self._write(str(mx), str(max_hz))
-                    self._write(str(mn), str(min_hz))
-                except PermissionError:
-                    pass
+        if not self.paths.cpu_policies:
+            raise FileNotFoundError("No CPU cpufreq policy found")
+        available = self.paths.cpu_available_hz()
+        if not available:
+            raise FileNotFoundError("CPU available frequency list is unavailable")
+        governor = self.paths.cpu_governor_for_dynamic()
+        for policy in self.paths.cpu_policies:
+            if governor:
+                self._write(policy / "scaling_governor", governor)
+            self._write(policy / "scaling_min_freq", str(min(available)))
+            self._write(policy / "scaling_max_freq", str(max(available)))
 
-    def _read_cpu_freq(self) -> int:
-        return int(self._read(f'{CPU_PATH}/scaling_cur_freq')) // 1000
-
-    def _read_cpu_governor(self) -> str:
-        return self._read(f'{CPU_PATH}/scaling_governor').strip()
-
-    # ── Temperature ─────────────────────────────────────────────────────
-
-    def _read_temperature(self) -> float:
-        try:
-            val = self._read('/sys/devices/virtual/thermal/thermal_zone0/temp')
-            return float(val.strip()) / 1000.0
-        except Exception:
-            return 0.0
-
-    # ── Low-level I/O ───────────────────────────────────────────────────
+    def _read_cpu_governor(self) -> Optional[str]:
+        if not self.paths.cpu_policies:
+            return None
+        return self.paths.read_text(self.paths.cpu_policies[0] / "scaling_governor")
 
     @staticmethod
-    def _write(path: str, value: str):
-        with open(path, 'w') as f:
-            f.write(value)
+    def _require(path: Optional[Path], label: str) -> Path:
+        if path is None:
+            raise FileNotFoundError(f"{label} path not found")
+        return path
 
     @staticmethod
-    def _read(path: str) -> str:
-        with open(path, 'r') as f:
-            return f.read().strip()
+    def _write(path: Path, value: str):
+        with path.open("w") as stream:
+            stream.write(value)
+
+    @classmethod
+    def _write_exact_pair(cls, min_path: Path, max_path: Path, hz: int):
+        """Set min=max without violating the current range during transition."""
+        current_min = JetsonPaths.read_int(min_path)
+        if current_min is not None and hz < current_min:
+            cls._write(min_path, str(hz))
+            cls._write(max_path, str(hz))
+        else:
+            cls._write(max_path, str(hz))
+            cls._write(min_path, str(hz))

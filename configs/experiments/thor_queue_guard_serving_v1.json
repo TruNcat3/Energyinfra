@@ -1,0 +1,34 @@
+{
+  "schema": "energyinfra-fixed-trace-serving-v1",
+  "static_config": "configs/experiments/thor_q4_full_frontier_v1.json",
+  "parent_run_dir": "data/protocol_v2/thor_queue_aware_validation_static_v1",
+  "calibration_trace_dir": "data/protocol_v2/thor_queue_aware_confirmation_traces_v1",
+  "output_dir": "data/protocol_v2/thor_queue_guard_serving_v1",
+  "trace": "long_generation_queue_guard",
+  "scenario": "long_context_2s",
+  "tpot_slo_ms": 100,
+  "duration_s": 600,
+  "required_observed_attainment": 0.95,
+  "strategies": [
+    "dynamic",
+    "max_clock",
+    "max_clock_idle_dynamic",
+    "queue_power_min",
+    "queue_guard"
+  ],
+  "queue_guard": {
+    "low_hardware": {
+      "mode": "cap",
+      "gpu_hz": 1485000000,
+      "emc_hz": 4266000000,
+      "cpu_khz": 1458000,
+      "cpu_floor_khz": 486000
+    },
+    "high_hardware": {
+      "mode": "max_clock"
+    },
+    "queue_depth_high_watermark": 2,
+    "queue_wait_high_ms": 250.0,
+    "min_high_dwell_s": 0.5
+  }
+}

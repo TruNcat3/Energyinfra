@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Oracle Gap Analysis (Phase 13, P0)
 
@@ -112,8 +112,13 @@ def compute_oracle_gap(
     results = []
     models_found = set()
 
-    # Load lock tables (primary oracle source) — support multiple files
-    lock_files = sorted(Path('data/rate_tables').glob('lock_rate_table_*.parquet'))
+    # Load only explicitly supplied tables; auto-discovery is reserved for the
+    # no-argument multi-model workflow.
+    lock_files = []
+    if lock_rate_table_path and Path(lock_rate_table_path).is_file():
+        lock_files = [Path(lock_rate_table_path)]
+    else:
+        lock_files = sorted(Path('data/rate_tables').glob('lock_rate_table_*.parquet'))
     if not lock_files:
         print('ERROR: No lock_rate_table_*.parquet found')
         return pd.DataFrame()
@@ -126,7 +131,10 @@ def compute_oracle_gap(
     print(f'Lock tables loaded: {len(lock_files)} files, {len(lock_df)} rows')
 
     # Load cap tables (baseline source) — support multiple files
-    cap_files = sorted(Path('data/rate_tables').glob('cap_rate_table_with_savings_*.parquet'))
+    if cap_rate_table_path and Path(cap_rate_table_path).is_file():
+        cap_files = [Path(cap_rate_table_path)]
+    else:
+        cap_files = sorted(Path('data/rate_tables').glob('cap_rate_table_with_savings_*.parquet'))
     if not cap_files:
         print('ERROR: No cap_rate_table_with_savings_*.parquet found')
         return pd.DataFrame()

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Multi-Objective Pareto DVFS Selector
 
@@ -569,6 +569,10 @@ class ParetoSelector:
             'avg_power_w': round(float(row.get(self._suffix_cols('avg_power_w', suffix), 0)), 1),
             'tokens_per_second': round(float(row.get(self._suffix_cols('tokens_per_second', suffix), 0)), 1),
         }
+        if 'emc_freq_mhz' in row.index:
+            result['emc_freq_mhz'] = int(row['emc_freq_mhz'])
+        if 'cpu_freq_mhz' in row.index:
+            result['cpu_freq_mhz'] = int(row['cpu_freq_mhz'])
         if 'ttft_ms' in row.index or self._suffix_cols('ttft_ms', suffix) in row.index:
             result['ttft_ms'] = round(float(row.get(self._suffix_cols('ttft_ms', suffix), 0)), 1)
         return result

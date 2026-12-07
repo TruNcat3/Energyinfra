@@ -7,8 +7,10 @@ set -e  # Exit on error
 set -u  # Exit on undefined variable
 
 # Configuration
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-PROJECT_DIR="$REPO_ROOT"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [ -x "${PROJECT_DIR}/.venv-thor/bin/python3" ]; then
+    export PATH="${PROJECT_DIR}/.venv-thor/bin:${PATH}"
+fi
 SCRIPTS_DIR="${PROJECT_DIR}/scripts"
 SRC_DIR="${PROJECT_DIR}/src"
 CONFIG_DIR="${PROJECT_DIR}/configs"
@@ -393,7 +395,7 @@ This document summarizes the 7 preliminary validation experiments for the Jetson
    - Make decision on full system implementation
 
 4. **Document Findings**
-   - Update docs/开发文档/当前状态.md (local-only) with results
+   - Update docs/当前状态.md with results
    - Generate comprehensive reports
    - Plan Phase 4 implementation
 

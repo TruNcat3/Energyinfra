@@ -1,0 +1,26 @@
+{
+  "schema": "energyinfra-random-qwen-20b-seed2-v1",
+  "source_url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/raw/main/config.json",
+  "source_observed_date": "2026-11-22",
+  "architecture": {
+    "architectures": ["Qwen2ForCausalLM"],
+    "model_type": "qwen2",
+    "hidden_size": 5120,
+    "intermediate_size": 13824,
+    "num_hidden_layers": 64,
+    "num_attention_heads": 40,
+    "num_key_value_heads": 8,
+    "vocab_size": 152064,
+    "max_position_embeddings": 32768,
+    "rms_norm_eps": 0.000001,
+    "rope_theta": 1000000.0,
+    "initializer_range": 0.02,
+    "tie_word_embeddings": false,
+    "use_sliding_window": false
+  },
+  "seed": 20261122,
+  "quantization": "Q4_K_M",
+  "tokenizer_reference": "/mnt/v80-nas2/EnergyInfra/models/legacy/thor_attribution_v2/Qwen2.5-random-paired-v152064-Q4_K_M.gguf",
+  "output": "/mnt/v80-nas2/EnergyInfra/models/scale_v4/Qwen2.5-20B-random-seed2-v152064-Q4_K_M.gguf",
+  "notes": "Second deterministic random 20B dense seed for Thor external validity; Q4_K_M, no quality claim. F16 and Q4 remain on NAS."
+}

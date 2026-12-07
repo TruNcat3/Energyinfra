@@ -1,0 +1,23 @@
+{
+  "schema": "energyinfra-thor-phase-control-path-v1",
+  "diagnostic_config": "configs/experiments/thor_phase_diagnostic_v1.json",
+  "output_dir": "data/protocol_v2/thor_phase_control_path_v1",
+  "serving_source": "data/protocol_v2/thor_phase_switch_gate_v2",
+  "points": {
+    "prefill": "g1485_e4266_c1458_lock",
+    "gpu1116_emc4266": "g1116_e4266_c1458_lock",
+    "gpu1485_emc3200": "g1485_e3200_c1458_lock",
+    "gpu1485_emc2750": "g1485_e2750_c1458_lock"
+  },
+  "transitions": [
+    {"name": "same_point_switch", "from": "prefill", "to": "prefill", "serving_candidate": "same_point_switch"},
+    {"name": "gpu1116_emc4266", "from": "prefill", "to": "gpu1116_emc4266", "serving_candidate": "gpu1116_emc4266"},
+    {"name": "gpu1485_emc3200", "from": "prefill", "to": "gpu1485_emc3200", "serving_candidate": "gpu1485_emc3200"},
+    {"name": "gpu1485_emc2750", "from": "prefill", "to": "gpu1485_emc2750", "serving_candidate": "gpu1485_emc2750"}
+  ],
+  "repeats": 30,
+  "quick_repeats": 5,
+  "measurement": {"settle_s": 0.5, "abort_temperature_c": 85.0},
+  "quality_scope": "control-path and serving-path systems measurement; random-weight serving source; no model-quality claim",
+  "protocol_scope": "control-only hardware apply latency is measured independently and joined with fixed-work serving first-token gap and steady ITL"
+}

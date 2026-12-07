@@ -1,0 +1,38 @@
+{
+  "schema": "energyinfra-phase-switch-gate-v1",
+  "diagnostic_config": "configs/experiments/thor_20b_phase_diagnostic_v1.json",
+  "output_dir": "data/protocol_v2/thor_20b_phase_switch_attribution_v1",
+  "seed": 20261115,
+  "prefill_point": "g1575_e4266_c1458_lock",
+  "decode_candidates": [
+    {"name": "no_switch", "point": null},
+    {"name": "same_point_switch", "point": "g1575_e4266_c1458_lock"},
+    {"name": "balanced_decode", "point": "g1359_e3200_c1458_lock"},
+    {"name": "low_emc_decode", "point": "g1116_e2750_c1458_lock"},
+    {"name": "high_gpu_balanced_emc", "point": "g1575_e3200_c1458_lock"}
+  ],
+  "workloads": [[512, 256], [1024, 256]],
+  "repeats": 5,
+  "requests_per_block": 1,
+  "warmup": {"prompt_tokens": 128, "output_tokens": 32, "requests": 1},
+  "measurement": {
+    "settle_s": 1.0,
+    "minimum_power_samples": 20,
+    "abort_temperature_c": 85.0
+  },
+  "quick": {
+    "workloads": [[512, 256]],
+    "candidate_names": ["no_switch", "same_point_switch", "balanced_decode", "low_emc_decode"],
+    "repeats": 1
+  },
+  "slo": {
+    "ttft_ms": [2000, 3000, 3500],
+    "tpot_ms": [100, 110, 120],
+    "required_attainment": 0.95
+  },
+  "decision_gate": {
+    "primary_ttft_ms": 3500,
+    "primary_tpot_ms": 110,
+    "require_negative_energy_ci_upper": true
+  }
+}

@@ -93,7 +93,9 @@ def build_plans(experiment, settings, cfg, traces):
         raise RuntimeError("Frozen static comparison is missing")
     comparisons = json.loads(comparison_path.read_text())
     known = {tuple(workload) for workload in floor.workloads(settings, cfg, "full")}
-    selectable = set(experiment["strategies"]) - {"dynamic", "max_clock", "max_clock_idle_dynamic"}
+    selectable = set(experiment["strategies"]) - {
+        "dynamic", "max_clock", "max_clock_idle_dynamic", "queue_guard"
+    }
     plans = {}
     for trace in traces:
         arrivals = [request["scheduled_time"] for request in trace]
@@ -294,6 +296,7 @@ def execute(args, experiment, settings, diagnostic, cfg, static_config_path):
                 live_settings = copy.deepcopy(settings)
                 live_settings["serving"]["duration_s"] = experiment["duration_s"]
                 live_settings["serving"]["repeats"] = len(traces)
+                live_settings["queue_guard"] = copy.deepcopy(experiment.get("queue_guard", {}))
                 live_settings["_diagnostic"] = diagnostic
                 trial_args = SimpleNamespace(trace=experiment["trace"], scenario=experiment["scenario"],
                                              slo=experiment["tpot_slo_ms"])

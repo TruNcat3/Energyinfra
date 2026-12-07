@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "active"))
 
 import run_energyinfra_v2 as v2  # noqa: E402
 import run_phase_diagnostic_v1 as phase  # noqa: E402
+from src.controller.phase_switch import PhaseSwitchController  # noqa: E402
 
 DEFAULT_CONFIG = ROOT / "configs/experiments/thor_phase_switch_gate_v1.json"
 STOP = False
@@ -152,10 +153,7 @@ def validate_or_write_protocol(path: Path, expected: dict[str, Any]) -> None:
 
 
 def apply_checked(hw: Any, point: dict[str, Any], label: str) -> dict[str, Any]:
-    result = hw.apply(point)
-    if not isinstance(result, dict) or result.get("ok") is False or result.get("errors"):
-        raise RuntimeError(f"hardware apply failed for {label}: {result}")
-    return result
+    return PhaseSwitchController(hw).apply(point, label)["result"]
 
 
 def run_request(
@@ -198,6 +196,7 @@ def run_request(
         restore_result = None
     end = restore_end or generation_end
     itl_ms = [(right - left) * 1000 for left, right in zip(times, times[1:])]
+    steady_itl_ms = itl_ms[1:]
     return {
         "prompt_tokens": len(prompt),
         "output_tokens": len(tokens),
@@ -209,6 +208,8 @@ def run_request(
         "tpot_ms": (times[-1] - times[0]) * 1000 / (len(times) - 1),
         "first_itl_ms": itl_ms[0],
         "itl_p95_ms": percentile(itl_ms, 0.95),
+        "steady_itl_p50_ms": percentile(steady_itl_ms, 0.50),
+        "steady_itl_p95_ms": percentile(steady_itl_ms, 0.95),
         "itl_p99_ms": percentile(itl_ms, 0.99),
         "total_generation_ms": (generation_end - start) * 1000,
         "cycle_ms": (end - start) * 1000,
@@ -398,6 +399,11 @@ def aggregate(rows: list[dict[str, Any]], experiment: dict[str, Any]) -> dict[st
         ttft = [request["ttft_ms"] for request in requests]
         tpot = [request["tpot_ms"] for request in requests]
         first_itl = [request["first_itl_ms"] for request in requests]
+        steady_itl = [
+            request.get("steady_itl_p95_ms", request.get("itl_p95_ms"))
+            for request in requests
+            if request.get("steady_itl_p95_ms", request.get("itl_p95_ms")) is not None
+        ]
         switches = [
             request["switch_latency_ms"] for request in requests
             if request["switch_latency_ms"] is not None
@@ -427,6 +433,8 @@ def aggregate(rows: list[dict[str, Any]], experiment: dict[str, Any]) -> dict[st
             "tpot_p50_ms": percentile(tpot, 0.50),
             "tpot_p95_ms": percentile(tpot, 0.95),
             "first_itl_p95_ms": percentile(first_itl, 0.95),
+            "steady_itl_p50_ms": percentile(steady_itl, 0.50),
+            "steady_itl_p95_ms": percentile(steady_itl, 0.95),
             "switch_latency_p50_ms": percentile(switches, 0.50),
             "switch_latency_p95_ms": percentile(switches, 0.95),
             "restore_latency_p50_ms": percentile(restores, 0.50),
@@ -448,7 +456,7 @@ def aggregate(rows: list[dict[str, Any]], experiment: dict[str, Any]) -> dict[st
             item["primary_slo"] = primary_key
             item["primary_slo_feasible"] = item in feasible
             item["energy_gate_pass"] = bool(
-                item["candidate"] != "no_switch"
+                item["candidate"] not in {"no_switch", "same_point_switch"}
                 and item["primary_slo_feasible"]
                 and item["paired_energy_delta_pct_ci95_high"] is not None
                 and item["paired_energy_delta_pct_ci95_high"] < 0
@@ -478,8 +486,8 @@ def render_markdown(summary: dict[str, Any], status: dict[str, Any]) -> str:
         "Fixed output work is compared against `no_switch`. Energy includes both phase transitions; "
         "TTFT excludes the transition after the first token, while TPOT includes it.",
         "",
-        "| Workload | Candidate | W | J/token | Energy vs no-switch (95% CI) | TTFT p95 ms | TPOT p95 ms | First ITL p95 ms | Switch p50 ms | Primary SLO | Pareto | Gate |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
+        "| Workload | Candidate | W | J/token | Energy vs no-switch (95% CI) | TTFT p95 ms | TPOT p95 ms | First ITL p95 ms | Steady ITL p95 ms | Switch p50 ms | Primary SLO | Pareto | Gate |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
     ]
     for row in summary["rows"]:
         delta = row["paired_energy_delta_pct_mean"]
@@ -496,6 +504,7 @@ def render_markdown(summary: dict[str, Any], status: dict[str, Any]) -> str:
             f"| {row['workload'][0]}/{row['workload'][1]} | {row['candidate']} | "
             f"{row['avg_power_w']:.3f} | {row['energy_per_output_token_j']:.4f} | {delta_text} | "
             f"{row['ttft_p95_ms']:.2f} | {row['tpot_p95_ms']:.2f} | {row['first_itl_p95_ms']:.2f} | "
+            f"{'n/a' if row['steady_itl_p95_ms'] is None else f'{row['steady_itl_p95_ms']:.2f}'} | "
             f"{'n/a' if switch is None else f'{switch:.2f}'} | "
             f"{'pass' if row['primary_slo_feasible'] else 'fail'} | "
             f"{'yes' if row['pareto'] else 'no'} | {'pass' if row['energy_gate_pass'] else 'no'} |"

@@ -1,0 +1,76 @@
+{
+  "schema": "energyinfra-thor-20b-p2-batch-interleaved-v1",
+  "seed": 20261202,
+  "report_title": "Thor 20B p2 batch interleaved confirmation v1",
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "execution_order": "interleaved",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18258,
+    "threads": 4,
+    "per_slot_context_tokens": 4096,
+    "startup_timeout_s": 900,
+    "request_timeout_s": 1200,
+    "launch_lead_s": 1.0,
+    "settle_s": 2.0,
+    "cooldown_s": 1.0,
+    "required_stop_type": "limit",
+    "minimum_stream_event_coverage": 0.98,
+    "suppressed_token_ids": [0]
+  },
+  "model": "models/staged/qwen25_20b_q4/Qwen2.5-20B-random-v152064-Q4_K_M.gguf",
+  "hardware_points": {
+    "native_dynamic": {"mode": "dynamic"},
+    "balanced_cap": {"mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000}
+  },
+  "baseline_strategy": "native_p4_b512_u256",
+  "feasibility_scope": "demand",
+  "strategies": [
+    {"name": "native_p4_b512_u256", "label": "Native dynamic, p4/b512/u256", "parallel": 4, "batch": 512, "ubatch": 256, "mode": "static", "hardware": "native_dynamic", "admission": {"mode": "all"}},
+    {"name": "balanced_p2_b256_u256", "label": "Balanced cap, p2/b256/u256", "parallel": 2, "batch": 256, "ubatch": 256, "mode": "static", "hardware": "balanced_cap", "admission": {"mode": "all"}},
+    {"name": "balanced_p2_b128_u64", "label": "Balanced cap, p2/b128/u64", "parallel": 2, "batch": 128, "ubatch": 64, "mode": "static", "hardware": "balanced_cap", "admission": {"mode": "all"}}
+  ],
+  "presets": {
+    "quick": {"strategies": ["native_p4_b512_u256", "balanced_p2_b256_u256", "balanced_p2_b128_u64"], "repeats": 1, "traces": ["rate_008", "rate_009", "rate_010"]},
+    "full": {"strategies": ["native_p4_b512_u256", "balanced_p2_b256_u256", "balanced_p2_b128_u64"], "repeats": 8, "traces": ["rate_008", "rate_009", "rate_010"]}
+  },
+  "traces": [
+    {"name": "rate_008", "target_output_tps": 8.0, "duration_s": 160.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96011, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 25.6, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96012, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 51.2, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96013, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 76.8, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96014, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 102.4, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96015, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 128.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96016, "class": "short"}
+    ]},
+    {"name": "rate_009", "target_output_tps": 9.0, "duration_s": 142.222222, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96021, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 23.703704, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96022, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 47.407407, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96023, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 71.111111, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96024, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 94.814815, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96025, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 118.518518, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96026, "class": "short"}
+    ]},
+    {"name": "rate_010", "target_output_tps": 10.0, "duration_s": 128.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96031, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 21.333333, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96032, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 42.666667, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96033, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 64.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 96034, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 85.333333, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96035, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 106.666667, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 96036, "class": "short"}
+    ]}
+  ],
+  "slo_profiles": [
+    {"name": "interactive_1p5s", "ttft_ms": 1500.0, "tpot_ms": 75.0},
+    {"name": "relaxed_2s", "ttft_ms": 2000.0, "tpot_ms": 100.0}
+  ],
+  "required_slo_attainment": 0.95,
+  "minimum_acceptance_rate": 0.95,
+  "measurement": {"minimum_samples": 20, "abort_temperature_c": 85.0},
+  "quality_scope": "random-weight interleaved p2 batch confirmation; no model-quality claim",
+  "protocol_scope": "strategy order rotates within each repeat and strategies share matched traces; no admission rejection; demand-level SLO is the hard feasibility objective",
+  "output_dir": "data/protocol_v2/thor_20b_p2_batch_interleaved_v1"
+}

@@ -1,0 +1,15 @@
+{
+  "base_config": "configs/experiments/thor_20b_p2_batch_interleaved_v1.json",
+  "schema": "energyinfra-thor-20b-p2-batch-slo-sensitivity-v1",
+  "report_title": "Thor 20B p2 batch SLO sensitivity (frozen interleaved measurements)",
+  "slo_profiles": [
+    {"name": "relaxed_2s_tpot100", "ttft_ms": 2000.0, "tpot_ms": 100.0},
+    {"name": "relaxed_2s_tpot105", "ttft_ms": 2000.0, "tpot_ms": 105.0},
+    {"name": "relaxed_2s_tpot110", "ttft_ms": 2000.0, "tpot_ms": 110.0}
+  ],
+  "source_campaign": "data/protocol_v2/thor_20b_p2_batch_interleaved_v1/full",
+  "output_dir": "data/protocol_v2/thor_20b_p2_batch_slo_sensitivity_v1",
+  "report_only": true,
+  "protocol_scope": "offline SLO re-evaluation of the frozen interleaved 20B p2 batch campaign; no hardware or inference rerun",
+  "quality_scope": "random-weight system measurement only; no model-quality claim"
+}

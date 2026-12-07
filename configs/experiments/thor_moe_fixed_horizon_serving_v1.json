@@ -1,0 +1,101 @@
+{
+  "schema": "energyinfra-thor-moe-fixed-horizon-serving-v1",
+  "seed": 20261022,
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port_base": 18720,
+    "threads": 4,
+    "context_tokens": 4096,
+    "batch": 512,
+    "ubatch": 256,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 900
+  },
+  "placements": [
+    {"name": "all_gpu", "label": "All GPU", "cpu_moe_layers": 0, "extra_args": []},
+    {"name": "partial_cpu_moe_8", "label": "First 8 MoE layers on CPU", "cpu_moe_layers": 8, "extra_args": ["--n-cpu-moe", "8"]},
+    {"name": "partial_cpu_moe_2", "label": "First 2 MoE layers on CPU", "cpu_moe_layers": 2, "extra_args": ["--n-cpu-moe", "2"]}
+  ],
+  "strategies": [
+    {"name": "native_dynamic_gpu", "placement": "all_gpu", "hardware": {"id": "native_dynamic", "mode": "dynamic"}},
+    {"name": "max_clock_gpu", "placement": "all_gpu", "hardware": {"id": "max_clock", "mode": "max_clock"}},
+    {"name": "balanced_1575_3200_972_gpu", "placement": "all_gpu", "hardware": {"id": "g1575_e3200_c972", "mode": "cap", "gpu_hz": 1575000000, "emc_hz": 3200000000, "cpu_khz": 972000}},
+    {"name": "balanced_1359_3200_972_gpu", "placement": "all_gpu", "hardware": {"id": "g1359_e3200_c972", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 972000}},
+    {"name": "balanced_1116_2750_972_gpu", "placement": "all_gpu", "hardware": {"id": "g1116_e2750_c972", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000}},
+    {"name": "edge_621_665_1458_gpu", "placement": "all_gpu", "hardware": {"id": "g621_e665_c1458", "mode": "cap", "gpu_hz": 621000000, "emc_hz": 665600000, "cpu_khz": 1458000}},
+    {"name": "max_clock_partial8", "placement": "partial_cpu_moe_8", "hardware": {"id": "max_clock", "mode": "max_clock"}},
+    {"name": "relaxed_621_665_2601_partial2", "placement": "partial_cpu_moe_2", "hardware": {"id": "g621_e665_c2601", "mode": "cap", "gpu_hz": 621000000, "emc_hz": 665600000, "cpu_khz": 2601000}}
+  ],
+  "presets": {
+    "quick": {
+      "strategies": ["native_dynamic_gpu", "max_clock_gpu", "balanced_1575_3200_972_gpu", "balanced_1359_3200_972_gpu"],
+      "repeats": 1
+    },
+    "full": {
+      "strategies": ["native_dynamic_gpu", "max_clock_gpu", "balanced_1575_3200_972_gpu", "balanced_1359_3200_972_gpu", "balanced_1116_2750_972_gpu", "edge_621_665_1458_gpu", "max_clock_partial8", "relaxed_621_665_2601_partial2"],
+      "repeats": 3
+    }
+  },
+  "traces": [
+    {
+      "name": "periodic_short",
+      "duration_s": 40.0,
+      "requests": [
+        {"scheduled_time_s": 0.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 6.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 12.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 18.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 24.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 30.0, "workload": "short_prompt"}
+      ]
+    },
+    {
+      "name": "periodic_long",
+      "duration_s": 60.0,
+      "requests": [
+        {"scheduled_time_s": 0.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 9.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 18.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 27.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 36.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 45.0, "workload": "long_prompt"}
+      ]
+    },
+    {
+      "name": "paired_mixed",
+      "duration_s": 60.0,
+      "requests": [
+        {"scheduled_time_s": 0.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 0.25, "workload": "long_prompt"},
+        {"scheduled_time_s": 15.0, "workload": "long_prompt"},
+        {"scheduled_time_s": 15.25, "workload": "short_prompt"},
+        {"scheduled_time_s": 30.0, "workload": "short_prompt"},
+        {"scheduled_time_s": 30.25, "workload": "long_prompt"}
+      ]
+    }
+  ],
+  "workloads": {
+    "short_prompt": {"prompt_tokens": 128, "output_tokens": 128},
+    "long_prompt": {"prompt_tokens": 1024, "output_tokens": 128}
+  },
+  "measurement": {
+    "launch_lead_s": 1.0,
+    "settle_after_apply_s": 0.5,
+    "minimum_samples": 10,
+    "telemetry_attempts": 2,
+    "abort_temperature_c": 85.0,
+    "required_attainment": 0.95
+  },
+  "slo_profiles": [
+    {"name": "strict_20", "tpot_ms": 20.0, "ttft_ms": {"short_prompt": 150.0, "long_prompt": 500.0}},
+    {"name": "balanced_30", "tpot_ms": 30.0, "ttft_ms": {"short_prompt": 200.0, "long_prompt": 750.0}},
+    {"name": "edge_50", "tpot_ms": 50.0, "ttft_ms": {"short_prompt": 500.0, "long_prompt": 1500.0}},
+    {"name": "relaxed_100", "tpot_ms": 100.0, "ttft_ms": {"short_prompt": 1000.0, "long_prompt": 3000.0}}
+  ],
+  "quality_scope": "random-weight fixed-output fixed-horizon systems experiment; no model-quality claim",
+  "output_dir": "data/protocol_v2/thor_moe_fixed_horizon_serving_v1"
+}

@@ -228,7 +228,9 @@ def validation_jobs(out, settings, cfg, preset):
     for repeat in range(repeats(settings, preset, 'validate')):
         batch = []
         for (w, name), point in sorted(pairs.items()):
-            count = 1 if preset == 'quick' else settings['validation_requests_by_output_tokens'][str(w[1])]
+            count = (int(settings.get('quick', {}).get('validation_requests_per_block', 1))
+                     if preset == 'quick'
+                     else settings['validation_requests_by_output_tokens'][str(w[1])])
             batch.append(dict(workload=list(w), point=name, hardware=point, repeat=repeat,
                               requests_per_block=count))
         random.Random(cfg['seed']+13100+repeat).shuffle(batch)
@@ -374,6 +376,10 @@ def trial(engine, power, hw, cfg, settings, args, trace, strategy, plans):
     index = 0
     start = time.monotonic()
     horizon = settings['serving']['duration_s']
+    guard = settings.get('queue_guard', {}) if strategy == 'queue_guard' else {}
+    guard_low = guard.get('low_hardware', dict(mode='dynamic'))
+    guard_high = guard.get('high_hardware', dict(mode='max_clock'))
+    guard_high_since = None
 
     def change(point, reason):
         nonlocal current
@@ -414,9 +420,25 @@ def trial(engine, power, hw, cfg, settings, args, trace, strategy, plans):
             point=dict(mode='dynamic')
         elif strategy in ('max_clock','max_clock_idle_dynamic'):
             point=dict(mode='max_clock')
+        elif strategy == 'queue_guard':
+            backlog = len(queue) + 1
+            queue_wait_ms = max(0.0, (dispatch - (start + req['scheduled_time'])) * 1000.0)
+            high_watermark = int(guard.get('queue_depth_high_watermark', 2))
+            wait_watermark = float(guard.get('queue_wait_high_ms', 250.0))
+            high_pressure = backlog >= high_watermark or queue_wait_ms >= wait_watermark
+            dwell_s = float(guard.get('min_high_dwell_s', 0.5))
+            if current == guard_high and guard_high_since is not None:
+                high_pressure = high_pressure or (time.monotonic() - guard_high_since < dwell_s)
+            point = dict(guard_high if high_pressure else guard_low)
         else:
             point=plans[(strategy,w)]
+        was_high = current == guard_high if strategy == 'queue_guard' else False
         control_ms=change(point,'request_dispatch')
+        if strategy == 'queue_guard':
+            if point == guard_high and not was_high:
+                guard_high_since = time.monotonic()
+            elif point != guard_high and was_high:
+                guard_high_since = None
         result=engine.run(*w)
         arrival=start+req['scheduled_time']
         result.update(queue_wait_ms=max(0,(dispatch-arrival)*1000),control_latency_ms=control_ms,

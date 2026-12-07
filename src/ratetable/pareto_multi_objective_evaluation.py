@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Multi-Objective Pareto Evaluation (Phase 13, P5)
 
@@ -740,6 +740,7 @@ def generate_report(
     oracle_results: List[PairwiseResult],
     oracle_summaries: List[StrategySummary],
     output_dir: str,
+    offline_data_description: str = "data/cap_selector_benchmark/",
 ):
     """Generate markdown report and CSV data files."""
 
@@ -766,7 +767,7 @@ def generate_report(
     # Section 1: 3D Offline E2E Benchmark
     # ════════════════════════════════════════════
     lines.append("## 1. 3D Offline Evaluation (E2E Benchmark)\n")
-    lines.append("**Data source**: `data/cap_selector_benchmark/` (378 runs, 3 models × 9 strategies × 5 workloads × 3 repeats)")
+    lines.append(f"**Data source**: `{offline_data_description}`")
     lines.append("**Objectives**: E/tok (minimize), TPOT (minimize), Power (minimize)\n")
 
     # Fixed model order: 7B, 8B, 14B (not alphabetical)
@@ -1100,6 +1101,13 @@ def main():
         serving_results, serving_summaries,
         oracle_results, oracle_summaries,
         args.output_dir,
+        offline_data_description=(
+            f"{args.e2e_data}/ ({len(e2e_df)} runs, "
+            f"{e2e_df['model'].nunique()} model(s), "
+            f"{e2e_df['strategy'].nunique()} strategies)"
+            if not args.skip_offline and 'e2e_df' in locals()
+            else args.e2e_data
+        ),
     )
 
     # Print key results

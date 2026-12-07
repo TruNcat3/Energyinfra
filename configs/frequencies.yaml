@@ -117,7 +117,7 @@ combinations:
   high_cpu:
     gpu: "mid"
     cpu: "high"
-    emc "mid"
+    emc: "mid"
 
   # 潜在能效最优 (假设)
   efficiency:

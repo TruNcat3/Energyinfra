@@ -11,6 +11,8 @@ import time
 from typing import Dict, Optional
 from pathlib import Path
 
+from src.controller.jetson_sysfs import JetsonPaths
+
 logger = logging.getLogger(__name__)
 
 
@@ -122,18 +124,14 @@ def disable_jetson_clocks() -> bool:
 
 def _get_frequency_sysfs(target: str) -> Optional[int]:
     """Read current frequency from sysfs (no sudo needed)."""
-    paths = {
-        'gpu': '/sys/devices/platform/bus@0/17000000.gpu/devfreq/17000000.gpu/cur_freq',
-        'cpu': '/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq',
-        'emc': '/sys/kernel/debug/bpmp/debug/emc_rate',
-    }
-    path = paths.get(target)
-    if not path:
-        return None
     try:
-        with open(path, 'r') as f:
-            freq_khz = int(f.read().strip())
-            return freq_khz // 1000  # Convert to MHz
+        paths = JetsonPaths.discover()
+        values = {
+            'gpu': paths.gpu_current_mhz(),
+            'cpu': paths.cpu_current_mhz(),
+            'emc': paths.emc_current_mhz(),
+        }
+        return values.get(target)
     except Exception as e:
         logger.debug(f"Failed to read {target} freq from sysfs: {e}")
         return None

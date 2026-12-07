@@ -85,12 +85,20 @@ class LlamaCppRunner:
 
         # Generation params
         if benchmark_mode:
+            eos_token = self.model.token_eos()
+            bos_token = self.model.token_bos()
             gen_params = {
                 'temperature': 0.0,
                 'top_p': 1.0,
                 'repeat_penalty': 1.0,
                 'stop': [],
-                'logit_bias': {self.model.token_eos(): -100},
+                # Random-weight experiment models may mark both the BOS
+                # token and EOS token as end-of-generation tokens.  Bias both
+                # away so every benchmark emits the requested token count.
+                'logit_bias': {
+                    eos_token: -100,
+                    bos_token: -100,
+                },
             }
         else:
             gen_params = {
@@ -285,22 +293,30 @@ class LlamaCppRunner:
         return result
 
     def run_with_metrics(self, prompt_length: int, output_length: int,
-                         metrics_collector=None) -> Dict:
+                         metrics_collector=None, benchmark_mode: bool = False) -> Dict:
         """Run inference with optional tegrastats energy measurement."""
         if metrics_collector:
             metrics_collector.start_collection()
 
-        result = self.run_single_inference(prompt_length, output_length)
+        result = self.run_single_inference(
+            prompt_length,
+            output_length,
+            benchmark_mode=benchmark_mode,
+        )
 
         if metrics_collector:
             time.sleep(0.5)  # Let final tegrastats sample arrive
             metrics_collector.stop_collection()
             energy_data = metrics_collector.parse_last_run()
-            if energy_data is not None and not energy_data.empty:
-                result['total_energy_j'] = float(energy_data.get('energy_j', 0))
+            if energy_data:
+                result['total_energy_j'] = float(
+                    energy_data.get('total_energy_j', energy_data.get('energy_j', 0))
+                )
                 result['avg_power_w'] = float(energy_data.get('avg_power_w', 0))
                 result['max_power_w'] = float(energy_data.get('max_power_w', 0))
-                result['temperature_c'] = float(energy_data.get('temperature_c', 0))
+                result['temperature_c'] = float(
+                    energy_data.get('temperature_c', energy_data.get('avg_temp_tj_c', 0))
+                )
 
         return result
 

@@ -902,6 +902,7 @@ def render(experiment: dict[str, Any], preset: str, rows: list[dict[str, Any]]) 
         "",
     ]
     for profile in experiment["presets"][preset]["profiles"]:
+        slo_names = [slo["name"] for slo in experiment["slo_profiles"]]
         lines += [
             f"## Load: {profile}",
             "",
@@ -918,17 +919,19 @@ def render(experiment: dict[str, Any], preset: str, rows: list[dict[str, Any]]) 
             )
         lines += [
             "",
-            "| Strategy | Strict attainment/Pareto | Interactive attainment/Pareto | Relaxed attainment/Pareto |",
-            "|---|---:|---:|---:|",
+            "| Strategy | " + " | ".join(f"{name} attainment/Pareto" for name in slo_names) + " |",
+            "|---|" + "---:|" * len(slo_names),
         ]
-        slo_names = [slo["name"] for slo in experiment["slo_profiles"]]
         for row in selected:
             cells = []
             for name in slo_names:
-                result = row["slo"][name]
+                result = row.get("slo", {}).get(name)
+                if result is None:
+                    cells.append("--")
+                    continue
                 status = "P" if result["pareto"] else ("F" if result["all_repeats_feasible"] else "X")
                 cells.append(f"{100 * result['attainment']:.1f}%/{status}")
-            lines.append(f"| {row['label']} | {cells[0]} | {cells[1]} | {cells[2]} |")
+            lines.append("| " + " | ".join([row["label"], *cells]) + " |")
         lines += [
             "",
             "`P` = SLO-feasible Pareto point, `F` = feasible but dominated, `X` = infeasible.",

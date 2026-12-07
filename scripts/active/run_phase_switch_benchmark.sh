@@ -9,11 +9,13 @@
 # GPU/EMC/CPU frequencies via sysfs/debugfs.
 
 set -e
-cd "$(dirname "$0")/../.."
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
 
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-cd "$REPO_ROOT"
-ENV_PYTHON="$PY"
+ENV_PYTHON="${PYTHON:-$PROJECT_DIR/.venv-thor/bin/python}"
+if [ ! -x "$ENV_PYTHON" ]; then
+    ENV_PYTHON="python3"
+fi
 echo "Phase-Switching E2E Benchmark"
 echo "=============================="
 echo "Started: $(date)"
@@ -24,7 +26,7 @@ pkill -f tegrastats 2>/dev/null || true
 sleep 1
 
 # Run the experiment
-if [ "$1" = "--quick" ]; then
+if [ "${1:-}" = "--quick" ]; then
     echo "Mode: QUICK (2 workloads, 3 alphas, 2 repeats)"
     echo ""
     sudo "$ENV_PYTHON" src/experiments/run_phase_switch_e2e.py --quick
