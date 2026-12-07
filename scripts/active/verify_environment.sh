@@ -28,22 +28,31 @@ print_warning() {
 check_jetson_device() {
     print_info "Checking Jetson device..."
 
-    # Check Jetson device
-    if [ -f /etc/nv_tegra_release ]; then
-        local device_model=$(cat /etc/nv_tegra_release | head -n1 | cut -d',' -f1)
-        local jetpack_version=$(cat /etc/nv_tegra_release | head -n1 | cut -d',' -f2 | cut -d':' -f1)
+    # Device-tree model is the authoritative board name on Thor.
+    local device_model=""
+    if [ -r /proc/device-tree/model ]; then
+        device_model=$(tr -d '\0' < /proc/device-tree/model)
+    fi
+    if [ -z "$device_model" ] && [ -f /etc/nv_tegra_release ]; then
+        device_model=$(head -n1 /etc/nv_tegra_release | cut -d',' -f1)
+    fi
 
-        print_info "✅ Device: ${device_model}"
-        print_info "✅ JetPack: ${jetpack_version}"
+    if [ -n "$device_model" ] && [ -f /etc/nv_tegra_release ]; then
+        local release_line
+        release_line=$(head -n1 /etc/nv_tegra_release)
+        local jetpack_version
+        jetpack_version=$(printf '%s\n' "$release_line" | sed -n 's/.*# \(R[0-9][^, ]*\).*/\1/p')
 
-        # Check if it's Orin
-        if [[ "$device_model" == *"Orin"* ]]; then
-            print_info "✅ Target platform: Jetson Orin (compatible)"
+        print_info "Device: ${device_model}"
+        print_info "JetPack: ${jetpack_version:-unknown}"
+
+        if [[ "$device_model" == *"Orin"* || "$device_model" == *"Thor"* ]]; then
+            print_info "Target platform: supported Jetson device"
         else
-            print_warning "Device may not be Jetson Orin, continuing..."
+            print_warning "Device is not a known EnergyInfra target, continuing..."
         fi
     else
-        print_error "❌ Not a Jetson device"
+        print_error "Not a Jetson device"
         return 1
     fi
     return 0
@@ -62,8 +71,11 @@ check_jetpack_tools() {
         print_info "Testing jetson_clocks --show..."
         if timeout 10 jetson_clocks --show > /dev/null 2>&1; then
             print_info "✅ jetson_clocks is functional"
+        elif [ "$(id -u)" -ne 0 ]; then
+            print_warning "jetson_clocks --show requires root on this Thor image"
         else
             print_error "❌ jetson_clocks --show timed out or failed"
+            return 1
         fi
     else
         print_error "❌ jetson_clocks not found"
@@ -92,8 +104,8 @@ check_jetpack_tools() {
         local nvidia_smi_path=$(which nvidia-smi)
         print_info "✅ nvidia-smi: ${nvidia_smi_path}"
 
-        print_info "Testing nvidia-smi --query-gpu..."
-        if timeout 5 nvidia-smi --query-gpu > /dev/null 2>&1; then
+        print_info "Testing nvidia-smi -L..."
+        if timeout 5 nvidia-smi -L > /dev/null 2>&1; then
             print_info "✅ nvidia-smi is functional"
         else
             print_warning "nvidia-smi query failed (may not be critical)"
@@ -155,10 +167,10 @@ check_python_env() {
 test_freq_controller() {
     print_info "Testing frequency controller module..."
 
-    local test_result=$(python3 -c "
+    if python3 -c "
 import sys
-sys.path.insert(0, 'src')
-from freq_controller import FrequencyController
+sys.path.insert(0, '.')
+from src.controller.freq_controller import FrequencyController
 
 # Test initialization
 config = {
@@ -188,9 +200,7 @@ try:
 except Exception as e:
     print(f'❌ FrequencyController test failed: {e}')
     sys.exit(1)
-" 2>&1)
-
-    if [ $? -eq 0 ]; then
+" 2>&1; then
         print_info "✅ Frequency controller tests passed"
         return 0
     else
@@ -203,21 +213,14 @@ except Exception as e:
 test_metrics_collector() {
     print_info "Testing metrics collector module..."
 
-    # Test basic import
-    local test_result=$(python3 -c "
+    if python3 -c "
 import sys
-sys.path.insert(0, 'src')
-from metrics_collector import MetricsCollector
+sys.path.insert(0, '.')
+from src.metrics.metrics_collector import MetricsCollector
 
-# Test initialization
 collector = MetricsCollector(interval_ms=1000, output_dir='data/raw_logs')
 print('✅ MetricsCollector initialized successfully')
-except Exception as e:
-    print(f'❌ MetricsCollector test failed: {e}')
-    sys.exit(1)
-" 2>&1)
-
-    if [ $? -eq 0 ]; then
+" 2>&1; then
         print_info "✅ Metrics collector tests passed"
         return 0
     else
@@ -235,12 +238,12 @@ test_system_performance() {
     echo "$freq_info"
 
     # Check thermal state
-    local thermal_state=$(timeout 5 cat /sys/class/thermal/thermal_zone0 2>/dev/null || echo "N/A")
+    local thermal_state=$(timeout 5 cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo "N/A")
     echo "Current thermal state: $thermal_state"
 
     # Check available frequencies
     print_info "Checking available GPU frequencies..."
-    local gpu_freqs=$(timeout 5 ls /sys/class/devfreq/*/available_frequencies 2>/dev/null | head -n1 | head -c5)
+    local gpu_freqs=$(timeout 5 cat /sys/class/devfreq/gpu-gpc-0/available_frequencies 2>/dev/null | head -c120 || true)
     echo "Available GPU frequencies: $gpu_freqs"
 
     print_info "✅ System performance check completed"
@@ -297,7 +300,7 @@ EOF
 
     for package in yaml pandas numpy; do
         echo -n "${package}: " >> "$report_file"
-        python3 -c "import ${package}; print('${package}.__version__')" 2>/dev/null || echo "NOT INSTALLED" >> "$report_file"
+        python3 -c "import ${package}; print(getattr(${package}, '__version__', 'installed'))" 2>/dev/null || echo "NOT INSTALLED" >> "$report_file"
     done
 
     cat >> "$report_file" << 'EOF'
@@ -381,6 +384,7 @@ main() {
     fi
 
     echo "========================================="
+    return $failed
 }
 
 # Run main function

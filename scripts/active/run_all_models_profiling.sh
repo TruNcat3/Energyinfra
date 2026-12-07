@@ -8,9 +8,12 @@
 # 3 models total: ~3024 runs, estimated ~35-45 hours
 
 set -e
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-cd "$REPO_ROOT"
-PYTHON="$PY"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
+PYTHON="${PYTHON:-$PROJECT_DIR/.venv-thor/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+    PYTHON="python3"
+fi
 SCRIPTS="src/experiments"
 
 MODELS=(

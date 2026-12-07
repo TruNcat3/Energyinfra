@@ -1,0 +1,24 @@
+{
+  "schema": "energyinfra-random-qwen-full-v1",
+  "name": "Qwen2.5-1.5B random dense",
+  "architecture": {
+    "model_type": "qwen2",
+    "hidden_size": 1536,
+    "intermediate_size": 8960,
+    "num_hidden_layers": 28,
+    "num_attention_heads": 12,
+    "num_key_value_heads": 2,
+    "vocab_size": 152064,
+    "max_position_embeddings": 32768,
+    "rms_norm_eps": 0.000001,
+    "rope_theta": 1000000.0,
+    "initializer_range": 0.02,
+    "tie_word_embeddings": false,
+    "use_sliding_window": false
+  },
+  "seed": 42,
+  "quantization": "Q4_K_M",
+  "tokenizer_reference": "models/precision_v1/Qwen2.5-7B-random-v152064-Q4_K_M_same_source.gguf",
+  "output": "models/random_scale_v2/Qwen2.5-1.5B-random-v152064-Q4_K_M.gguf",
+  "notes": "Random weights for systems performance only; no quality claim."
+}

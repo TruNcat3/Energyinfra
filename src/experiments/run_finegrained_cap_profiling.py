@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Fine-grained Cap Profiling (Phase 13, P1)
 
@@ -46,14 +46,19 @@ from typing import Dict, List, Optional
 from src.benchmark.llama_cpp_runner import LlamaCppRunner
 from src.metrics.metrics_collector import MetricsCollector
 from src.controller.cap_controller import CapController
+from src.controller.jetson_sysfs import JetsonPaths
+from src.controller.platform_config import load_platform_config
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 # ── Fine-grained experiment config ──
-FINEGRAINED_GPU_CAPS = [408, 510, 612, 714, 816, 918, 1020, 1122, 1224, 1300]
-EMC_CAP = 3199   # Fixed at max
-CPU_CAP = 1036    # Fixed
+PLATFORM = load_platform_config()
+EXPERIMENT_CONFIG = PLATFORM['settings'].get('experiments', {})
+FINEGRAINED_CONFIG = EXPERIMENT_CONFIG.get('finegrained_cap', {})
+FINEGRAINED_GPU_CAPS = FINEGRAINED_CONFIG.get('gpu_caps_mhz', [])
+EMC_CAP = FINEGRAINED_CONFIG.get('emc_cap_mhz')
+CPU_CAP = FINEGRAINED_CONFIG.get('cpu_cap_mhz')
 
 REPRESENTATIVE_WORKLOADS = {
     'p64_o64':     {'prompt_length': 64,   'output_length': 64},
@@ -78,10 +83,10 @@ def make_run_key(control_mode: str, gpu_cap: int, workload_name: str,
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
-def load_checkpoint(model_name: str) -> set:
+def load_checkpoint(model_name: str, protocol_id: str):
     """Load completed run keys from checkpoint file."""
     ckpt_dir = Path('data/cap_profiling')
-    ckpt_path = ckpt_dir / f'checkpoint_finegrained_{model_name}.json'
+    ckpt_path = ckpt_dir / f'checkpoint_finegrained_{model_name}_{protocol_id}.json'
     if ckpt_path.exists():
         with open(ckpt_path) as f:
             data = json.load(f)
@@ -90,17 +95,25 @@ def load_checkpoint(model_name: str) -> set:
     return set(), []
 
 
-def save_checkpoint(model_name: str, completed: set, results: List[Dict]):
+def save_checkpoint(model_name: str, completed: set, results: List[Dict], protocol_id: str):
     """Save checkpoint to disk."""
     ckpt_dir = Path('data/cap_profiling')
     ckpt_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_path = ckpt_dir / f'checkpoint_finegrained_{model_name}.json'
-    with open(ckpt_path, 'w') as f:
+    ckpt_path = ckpt_dir / f'checkpoint_finegrained_{model_name}_{protocol_id}.json'
+    temp_path = ckpt_path.with_suffix('.tmp')
+    with open(temp_path, 'w') as f:
         json.dump({
+            'protocol_id': protocol_id,
             'completed': sorted(completed),
             'results': results,
             'timestamp': datetime.now().isoformat(),
         }, f, indent=2)
+    temp_path.replace(ckpt_path)
+
+
+def require_control(result: Dict):
+    if not result.get('ok'):
+        raise RuntimeError(f'Frequency control failed: {result}')
 
 
 def run_single_cap(
@@ -111,7 +124,7 @@ def run_single_cap(
     prompt_length: int, output_length: int,
 ) -> Dict:
     """Run inference under fine-grained cap mode with energy measurement."""
-    cc.set_cap(gpu_cap, EMC_CAP, CPU_CAP)
+    require_control(cc.set_cap(gpu_cap, EMC_CAP, CPU_CAP))
     runner.warmup(WARMUP_RUNS)
 
     tag = f"fgcap_g{gpu_cap}_p{prompt_length}_o{output_length}"
@@ -164,7 +177,7 @@ def run_dynamic_baseline(
     prompt_length: int, output_length: int,
 ) -> Dict:
     """Run inference under default dynamic governor (no cap)."""
-    cc.restore_dynamic()
+    require_control(cc.restore_dynamic())
     runner.warmup(WARMUP_RUNS)
 
     state_before = cc.read_actual_state()
@@ -184,9 +197,9 @@ def run_dynamic_baseline(
 
     result.update({
         'control_mode': 'dynamic',
-        'target_gpu_cap_mhz': 1300,
-        'target_emc_cap_mhz': 3199,
-        'target_cpu_cap_mhz': 1497,
+        'target_gpu_cap_mhz': EXPERIMENT_CONFIG['gpu_max_mhz'],
+        'target_emc_cap_mhz': EXPERIMENT_CONFIG['emc_max_mhz'],
+        'target_cpu_cap_mhz': EXPERIMENT_CONFIG['cpu_max_mhz'],
         'actual_gpu_mhz': state_after['actual_gpu_mhz'],
         'actual_emc_mhz': state_after['actual_emc_mhz'],
         'actual_cpu_mhz': state_after['actual_cpu_mhz'],
@@ -215,25 +228,11 @@ def run_maxn_baseline(
     prompt_length: int, output_length: int,
 ) -> Dict:
     """Run inference under MAXN: all frequencies locked at max, performance governor."""
-    GPU_SYSFS_PATH = '/sys/devices/platform/bus@0/17000000.gpu/devfreq/17000000.gpu'
-    with open(f'{GPU_SYSFS_PATH}/governor', 'w') as f:
-        f.write('performance')
-    with open(f'{GPU_SYSFS_PATH}/max_freq', 'w') as f:
-        f.write('1300500000')
-    with open(f'{GPU_SYSFS_PATH}/min_freq', 'w') as f:
-        f.write('1300500000')
-
-    for cpu in Path('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-        gov = cpu / 'cpufreq' / 'scaling_governor'
-        mx = cpu / 'cpufreq' / 'scaling_max_freq'
-        mn = cpu / 'cpufreq' / 'scaling_min_freq'
-        if gov.exists():
-            try:
-                open(gov, 'w').write('performance')
-                open(mx, 'w').write('2201600')
-                open(mn, 'w').write('2201600')
-            except PermissionError:
-                pass
+    require_control(cc.lock_config(
+        EXPERIMENT_CONFIG['gpu_max_mhz'],
+        EXPERIMENT_CONFIG['emc_max_mhz'],
+        EXPERIMENT_CONFIG['cpu_max_mhz'],
+    ))
 
     time.sleep(0.3)
     runner.warmup(WARMUP_RUNS)
@@ -255,9 +254,9 @@ def run_maxn_baseline(
 
     result.update({
         'control_mode': 'maxn',
-        'target_gpu_cap_mhz': 1300,
-        'target_emc_cap_mhz': 3199,
-        'target_cpu_cap_mhz': 2201,
+        'target_gpu_cap_mhz': EXPERIMENT_CONFIG['gpu_max_mhz'],
+        'target_emc_cap_mhz': EXPERIMENT_CONFIG['emc_max_mhz'],
+        'target_cpu_cap_mhz': EXPERIMENT_CONFIG['cpu_max_mhz'],
         'actual_gpu_mhz': state_after['actual_gpu_mhz'],
         'actual_emc_mhz': state_after['actual_emc_mhz'],
         'actual_cpu_mhz': state_after['actual_cpu_mhz'],
@@ -283,17 +282,24 @@ def run_experiment(
     model_path: str,
     quick: bool = False,
     resume: bool = False,
+    plan_only: bool = False,
+    lock_csv: Optional[str] = None,
+    rate_table_output_dir: str = 'data/rate_tables',
 ):
     """Run fine-grained cap profiling experiment."""
     output_dir = Path('data/cap_profiling')
-    output_dir.mkdir(parents=True, exist_ok=True)
 
     model_name = Path(model_path).stem
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
 
+    if not FINEGRAINED_GPU_CAPS or EMC_CAP is None or CPU_CAP is None:
+        raise ValueError('Selected platform requires an experiments.finegrained_cap configuration')
+    if FINEGRAINED_GPU_CAPS != sorted(set(FINEGRAINED_GPU_CAPS)):
+        raise ValueError('Fine-grained GPU caps must be unique and ascending')
+
     # Select configs
     if quick:
-        gpu_caps = [612, 1300]
+        gpu_caps = [FINEGRAINED_GPU_CAPS[2], FINEGRAINED_GPU_CAPS[-1]]
         workloads = {
             'p128_o512': {'prompt_length': 128, 'output_length': 512},
             'p512_o128': {'prompt_length': 512, 'output_length': 128},
@@ -323,7 +329,7 @@ def run_experiment(
         for rep in range(repeats):
             run_queue.append({
                 'control_mode': 'dynamic',
-                'gpu_cap': 1300,
+                'gpu_cap': EXPERIMENT_CONFIG['gpu_max_mhz'],
                 'workload_name': wl_name,
                 'pl': wl_params['prompt_length'],
                 'ol': wl_params['output_length'],
@@ -331,7 +337,7 @@ def run_experiment(
             })
             run_queue.append({
                 'control_mode': 'maxn',
-                'gpu_cap': 1300,
+                'gpu_cap': EXPERIMENT_CONFIG['gpu_max_mhz'],
                 'workload_name': wl_name,
                 'pl': wl_params['prompt_length'],
                 'ol': wl_params['output_length'],
@@ -342,11 +348,49 @@ def run_experiment(
     logger.info(f"Fine-grained Cap Profiling: {total} runs ({len(gpu_caps)} GPU caps "
                 f"× {len(workloads)} workloads × {repeats} repeats + baselines)")
 
+    paths = JetsonPaths.discover()
+    resolved = [paths.resolve_gpu_hz(cap) for cap in gpu_caps]
+    if len(set(resolved)) != len(gpu_caps):
+        raise ValueError('Multiple requested GPU caps resolve to the same hardware setpoint')
+    model_file = Path(model_path).resolve()
+    model_stat = model_file.stat()
+    protocol = {
+        'protocol_version': 1,
+        'platform': PLATFORM,
+        'model_path': str(model_file),
+        'model_size': model_stat.st_size,
+        'model_mtime_ns': model_stat.st_mtime_ns,
+        'gpu_caps_mhz': gpu_caps,
+        'resolved_gpu_hz': resolved,
+        'emc_cap_mhz': EMC_CAP, 'cpu_cap_mhz': CPU_CAP,
+        'resolved_emc_hz': paths.resolve_emc_hz(EMC_CAP),
+        'resolved_cpu_khz': paths.resolve_cpu_hz(CPU_CAP),
+        'workloads': workloads, 'repeats': repeats,
+        'n_ctx': EXPERIMENT_CONFIG['n_ctx'],
+        'interval_ms': TEGRASTATS_MS,
+        'total_runs': total,
+        'lock_csv': lock_csv,
+    }
+    protocol_id = hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()[:16]
+    logger.info('Protocol %s: %s', protocol_id, json.dumps(protocol, sort_keys=True))
+    if plan_only:
+        print(json.dumps(protocol, indent=2))
+        return None
+    if os.geteuid() != 0:
+        raise PermissionError('Start this profiling command with sudo before using nohup')
+    if lock_csv and not Path(lock_csv).is_file():
+        raise FileNotFoundError(lock_csv)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / f'finegrained_cap_protocol_{model_name}_{timestamp}.json').write_text(
+        json.dumps(protocol, indent=2) + '\n'
+    )
+
     # Load checkpoint if resuming
     completed_keys: set = set()
     results: List[Dict] = []
     if resume:
-        completed_keys, results = load_checkpoint(model_name)
+        completed_keys, results = load_checkpoint(model_name, protocol_id)
+        results = [row for row in results if not row.get('error')]
         if completed_keys:
             logger.info(f"Resuming: {len(completed_keys)}/{total} runs already done")
 
@@ -354,15 +398,13 @@ def run_experiment(
     logger.info("Loading model...")
     runner = LlamaCppRunner(
         model_path=model_path,
-        n_gpu_layers=-1, n_ctx=4096, n_threads=4
+        n_gpu_layers=-1, n_ctx=EXPERIMENT_CONFIG['n_ctx'], n_threads=4
     )
     logger.info("Model loaded")
 
     mc = MetricsCollector(interval_ms=TEGRASTATS_MS, output_dir='data/raw_logs')
     cc = CapController()
 
-    # Track cap switches for logging
-    last_gpu_cap = None
     run_count = len(completed_keys)
 
     for run_spec in run_queue:
@@ -383,29 +425,27 @@ def run_experiment(
 
         try:
             if ctrl == 'cap':
-                # Only change cap if different from last (avoid redundant sysfs writes)
-                if last_gpu_cap != gpu_cap:
-                    cc.set_cap(gpu_cap, EMC_CAP, CPU_CAP)
-                    last_gpu_cap = gpu_cap
                 result = run_single_cap(runner, mc, cc, gpu_cap, pl, ol)
             elif ctrl == 'dynamic':
-                if last_gpu_cap is not None:
-                    cc.restore_dynamic()
-                    last_gpu_cap = None
                 result = run_dynamic_baseline(runner, mc, cc, pl, ol)
             elif ctrl == 'maxn':
-                if last_gpu_cap != 1300:
-                    run_maxn_baseline.__wrapped__(runner, mc, cc, pl, ol) if hasattr(run_maxn_baseline, '__wrapped__') else None
                 result = run_maxn_baseline(runner, mc, cc, pl, ol)
-                last_gpu_cap = 1300
             else:
                 raise ValueError(f"Unknown control mode: {ctrl}")
+
+            if (result.get('error') or result.get('output_tokens', 0) <= 0
+                    or result.get('tpot_ms', 0) <= 0 or result.get('total_energy_j', 0) <= 0):
+                raise RuntimeError(f'Invalid inference or measurement result: {result}')
 
             record = {
                 'timestamp': datetime.now().isoformat(),
                 'experiment': 'finegrained_cap_profiling',
                 'model': model_name,
                 **{k: v for k, v in result.items()},
+                'workload': wl_name,
+                'prompt_length': pl, 'output_length': ol,
+                'target_output_tokens': ol,
+                'repeat': rep, 'run_key': key, 'protocol_id': protocol_id,
             }
             results.append(record)
             completed_keys.add(key)
@@ -427,11 +467,11 @@ def run_experiment(
                 'repeat': rep,
                 'error': str(e),
             })
-            completed_keys.add(key)  # Mark as attempted
+            # Failed measurements remain eligible for --resume.
 
         # Save checkpoint every 5 runs
         if run_count % 5 == 0:
-            save_checkpoint(model_name, completed_keys, results)
+            save_checkpoint(model_name, completed_keys, results, protocol_id)
 
         time.sleep(COOLDOWN_S)
 
@@ -439,10 +479,11 @@ def run_experiment(
     df = pd.DataFrame(results)
     out_path = output_dir / f'finegrained_cap_profiling_{model_name}_{timestamp}.csv'
     df.to_csv(out_path, index=False)
-    logger.info(f"\nSaved: {out_path} ({len(df)} rows, {len(df[df['error'].notna()])} errors)")
+    error_count = int(df['error'].notna().sum()) if 'error' in df else 0
+    logger.info('Saved: %s (%d rows, %d errors)', out_path, len(df), error_count)
 
     # Save final checkpoint
-    save_checkpoint(model_name, completed_keys, results)
+    save_checkpoint(model_name, completed_keys, results, protocol_id)
 
     # Cleanup
     try:
@@ -450,18 +491,17 @@ def run_experiment(
     except Exception as e:
         logger.warning(f"restore_dynamic() failed: {e} (data saved)")
 
-    # ── Auto-build rate table if fine-grained data exists ──
-    logger.info("\nAttempting to auto-build rate table with fine-grained data...")
-    try:
+    if len(completed_keys) != total:
+        raise RuntimeError(f'Completed only {len(completed_keys)}/{total}; use --resume to retry failures')
+
+    # Use the original builder, with an explicit lock input to avoid old models.
+    if lock_csv:
         from src.ratetable.build_workload_rate_table import build_rate_table
-        lock_pattern = str(sorted(Path('data/energy_profiling').glob(
-            f'finegrained_profiling_{model_name}_*.csv'))[-1])
-        logger.info(f"Using lock data: {lock_pattern}")
-        logger.info("NOTE: Rate table build requires lock-mode profiling data.")
-        logger.info("      Use build_workload_rate_table.py separately with "
-                     "--cap flag to incorporate this fine-grained cap data.")
-    except Exception as e:
-        logger.info(f"Auto rate table build skipped: {e}")
+        built = build_rate_table(
+            finegrained_csv=lock_csv, cap_csv=str(out_path),
+            model_filter=model_name, output_dir=rate_table_output_dir,
+        )
+        logger.info('Rate table outputs: %s', built)
 
     return out_path
 
@@ -491,10 +531,18 @@ Examples:
                         help='Quick mode: 2 caps × 2 workloads × 2 reps')
     parser.add_argument('--resume', action='store_true',
                         help='Resume from checkpoint')
+    parser.add_argument('--plan', action='store_true',
+                        help='Print resolved matrix without inference or hardware writes')
+    parser.add_argument('--lock-csv', help='Explicit lock CSV for the original rate-table builder')
+    parser.add_argument('--rate-table-output-dir', default='data/rate_tables')
     args = parser.parse_args()
 
-    run_experiment(
-        model_path=args.model,
-        quick=args.quick,
-        resume=args.resume,
-    )
+    try:
+        run_experiment(
+            model_path=args.model, quick=args.quick, resume=args.resume,
+            plan_only=args.plan, lock_csv=args.lock_csv,
+            rate_table_output_dir=args.rate_table_output_dir,
+        )
+    finally:
+        if not args.plan and os.geteuid() == 0:
+            require_control(CapController().restore_dynamic())

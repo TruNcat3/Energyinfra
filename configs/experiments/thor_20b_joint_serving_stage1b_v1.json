@@ -1,0 +1,45 @@
+{
+  "schema": "energyinfra-thor-joint-serving-stage1b-v2",
+  "seed": 20261106,
+  "joint_resource_config": "configs/experiments/thor_20b_joint_resource_power_v1.json",
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "resource_screen_summary": "data/protocol_v2/20b_strategy_resource_screen/resource_screen/summary.json",
+  "output_dir": "data/protocol_v2/20b_strategy_resource_screen/serving/20b_joint_serving_stage1b",
+  "runtime": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "cuda_architectures": "110",
+    "base_source_dir": "third_party/llama.cpp-4df29be4f4c3",
+    "source_dir": "third_party/llama.cpp-4df29be4f4c3-stage1b-content-only-v1",
+    "base_build_dir": "build/llama.cpp-4df29be4f4c3-thor-make",
+    "build_dir": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2",
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "patch": "patches/llama.cpp-4df29be-content-only-raw-v1.patch",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json"
+  },
+  "server": {"host": "127.0.0.1", "port": 18220, "threads": 4, "per_slot_context_tokens": 4096, "startup_timeout_s": 180, "request_timeout_s": 1200, "launch_lead_s": 1.0, "settle_s": 2.0, "cooldown_s": 1.0, "required_stop_type": "limit", "minimum_stream_event_coverage": 0.98, "suppressed_token_ids": [0]},
+  "presets": {"quick": {"duration_s": 60, "repeats": 1, "profiles": ["edge_light"]}, "full": {"duration_s": 180, "repeats": 3, "profiles": ["edge_light", "saturation"]}},
+  "load_profiles": {"edge_light": {"offered_output_tps": 2.5}, "saturation": {"offered_output_tps": 5.0}},
+  "trace_generation": {"mode": "coupled_stratified_v1", "workload_blocks_by_preset": {"quick": 1, "full": 3}, "final_arrival_fraction": 0.95, "seed_offset": 2061106},
+  "workload_mix": [{"prompt_tokens": 64, "output_tokens": 64, "weight": 2}, {"prompt_tokens": 512, "output_tokens": 512, "weight": 1}],
+  "slo_profiles": [{"name": "interactive_1p5s", "ttft_ms": 1500, "tpot_ms": 75}, {"name": "relaxed_2s", "ttft_ms": 2000, "tpot_ms": 100}],
+  "required_attainment": 0.95,
+  "hardware_points": {
+    "native_dynamic": {"mode": "dynamic"},
+    "max_clock": {"mode": "max_clock"},
+    "queue_power_min": {"mode": "cap", "gpu_hz": 1485000000, "emc_hz": 4266000000, "cpu_khz": 1458000, "cpu_floor_khz": 486000},
+    "balanced_cap": {"mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000, "cpu_floor_khz": 972000},
+    "memory_aware_cap": {"mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000, "cpu_floor_khz": 486000}
+  },
+  "strategies": [
+    {"name": "native_dynamic_serial", "label": "Native dynamic, serial", "hardware": "native_dynamic", "parallel": 1, "batch": 512, "ubatch": 256, "method_class": "native"},
+    {"name": "max_clock_serial", "label": "MaxClock, serial", "hardware": "max_clock", "parallel": 1, "batch": 512, "ubatch": 256, "method_class": "race_to_idle"},
+    {"name": "energyinfra_cpu_floor", "label": "EnergyInfra cap with CPU floor", "hardware": "queue_power_min", "parallel": 1, "batch": 512, "ubatch": 256, "method_class": "energyinfra"},
+    {"name": "energyinfra_balanced", "label": "EnergyInfra balanced cap", "hardware": "balanced_cap", "parallel": 1, "batch": 512, "ubatch": 256, "method_class": "energyinfra"},
+    {"name": "energyinfra_memory_aware", "label": "EnergyInfra memory-aware cap", "hardware": "memory_aware_cap", "parallel": 1, "batch": 512, "ubatch": 256, "method_class": "energyinfra"},
+    {"name": "runtime_parallel2", "label": "Native runtime parallel=2", "hardware": "native_dynamic", "parallel": 2, "batch": 256, "ubatch": 256, "method_class": "runtime_resource"},
+    {"name": "runtime_parallel4", "label": "Native runtime parallel=4", "hardware": "native_dynamic", "parallel": 4, "batch": 256, "ubatch": 256, "method_class": "runtime_resource"},
+    {"name": "joint_parallel2_balanced", "label": "Balanced cap parallel=2", "hardware": "balanced_cap", "parallel": 2, "batch": 256, "ubatch": 256, "method_class": "joint"}
+  ],
+  "related_work": []
+}

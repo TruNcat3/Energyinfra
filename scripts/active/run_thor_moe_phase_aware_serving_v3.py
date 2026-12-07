@@ -103,6 +103,7 @@ def stream_request(
     switch_started = None
     switch_finished = None
     switch_error = None
+    output_event_times: list[float] = []
     observed_tokens = 0
     final: dict[str, Any] = {}
     try:
@@ -122,8 +123,10 @@ def stream_request(
                 final = value
                 observed_tokens += token_count(value.get("tokens"))
                 has_output = observed_tokens > 0 or bool(value.get("content"))
+                if has_output:
+                    output_event_times.append(time.monotonic())
                 if first_token is None and has_output:
-                    first_token = time.monotonic()
+                    first_token = output_event_times[-1]
                     switch_started = first_token
                     if switch_decode:
                         try:
@@ -156,6 +159,7 @@ def stream_request(
             "tpot_ms": tpot,
             "elapsed_ms": (ended - started) * 1000.0,
             "phase_switch_latency_ms": None if switch_finished is None else (switch_finished - switch_started) * 1000.0,
+            "first_decode_gap_ms": None if len(output_event_times) < 2 else (output_event_times[1] - output_event_times[0]) * 1000.0,
             "phase_switch_enabled": switch_decode,
             "phase_switch_error": switch_error,
             "error": None,
@@ -171,6 +175,7 @@ def stream_request(
             "tpot_ms": None,
             "elapsed_ms": (time.monotonic() - started) * 1000.0,
             "phase_switch_latency_ms": None,
+            "first_decode_gap_ms": None,
             "phase_switch_enabled": switch_decode,
             "phase_switch_error": switch_error,
             "error": repr(exc),
@@ -278,6 +283,7 @@ def aggregate_rows(rows: list[dict[str, Any]], repeats: int, slos: list[dict[str
             "p95_ttft_end_to_end_ms": percentile([float(x["ttft_end_to_end_ms"]) for x in responses if x["ttft_end_to_end_ms"] is not None], 0.95),
             "p95_tpot_ms": percentile([float(x["tpot_ms"]) for x in responses if x["tpot_ms"] is not None], 0.95),
             "p95_phase_switch_latency_ms": percentile([float(x["phase_switch_latency_ms"]) for x in responses if x["phase_switch_latency_ms"] is not None], 0.95),
+            "p95_first_decode_gap_ms": percentile([float(x["first_decode_gap_ms"]) for x in responses if x["first_decode_gap_ms"] is not None], 0.95),
             "phase_switch_success_rate": statistics.fmean(x["phase_switch_error"] is None for x in responses),
         }
         for metric in ("fixed_total_energy_j", "fixed_avg_power_w", "fixed_peak_power_w", "fixed_energy_per_output_token_j"):
@@ -308,7 +314,12 @@ def aggregate_rows(rows: list[dict[str, Any]], repeats: int, slos: list[dict[str
 
 def dominates(left: dict[str, Any], right: dict[str, Any]) -> bool:
     keys = ("mean_fixed_total_energy_j", "mean_fixed_avg_power_w", "mean_fixed_peak_power_w", "p95_ttft_end_to_end_ms", "p95_tpot_ms")
-    return all(left[key] <= right[key] for key in keys) and any(left[key] < right[key] for key in keys)
+    def value(row: dict[str, Any], key: str) -> float:
+        item = row.get(key)
+        return float("inf") if item is None else float(item)
+    return all(value(left, key) <= value(right, key) for key in keys) and any(
+        value(left, key) < value(right, key) for key in keys
+    )
 
 
 def analyze(aggregates: list[dict[str, Any]], slos: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -325,10 +336,11 @@ def analyze(aggregates: list[dict[str, Any]], slos: list[dict[str, Any]]) -> tup
     return frontiers, winners
 
 
-def render(preset: str, aggregates: list[dict[str, Any]], frontiers: list[dict[str, Any]], winners: list[dict[str, Any]]) -> str:
-    lines = ["# Thor MoE workload-aware hybrid serving v3", "", f"Preset: `{preset}`. Strategy is selected per output-length workload inside one mixed fixed trace.", "", "## Baseline and strategy metrics", "", "| Trace | Strategy | Energy J | Avg W | Peak W | TTFT p95 ms | TPOT p95 ms | Switch p95 ms |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+def render(config: dict[str, Any], preset: str, aggregates: list[dict[str, Any]], frontiers: list[dict[str, Any]], winners: list[dict[str, Any]]) -> str:
+    title = config.get("report_title", "Thor workload-aware phase-aware serving v3")
+    lines = [f"# {title}", "", f"Preset: `{preset}`. Strategy is selected per output-length workload inside one mixed fixed trace.", "", "## Baseline and strategy metrics", "", "| Trace | Strategy | Energy J | Avg W | Peak W | TTFT p95 ms | TPOT p95 ms | Switch p95 ms | First decode gap p95 ms |", "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for row in aggregates:
-        lines.append(f"| {row['trace']} | {row['strategy']} | {fmt(row['mean_fixed_total_energy_j'])} | {fmt(row['mean_fixed_avg_power_w'])} | {fmt(row['mean_fixed_peak_power_w'])} | {fmt(row['p95_ttft_end_to_end_ms'])} | {fmt(row['p95_tpot_ms'])} | {fmt(row['p95_phase_switch_latency_ms'])} |")
+        lines.append(f"| {row['trace']} | {row['strategy']} | {fmt(row['mean_fixed_total_energy_j'])} | {fmt(row['mean_fixed_avg_power_w'])} | {fmt(row['mean_fixed_peak_power_w'])} | {fmt(row['p95_ttft_end_to_end_ms'])} | {fmt(row['p95_tpot_ms'])} | {fmt(row['p95_phase_switch_latency_ms'])} | {fmt(row['p95_first_decode_gap_ms'])} |")
     lines += ["", "## SLO-constrained winners", "", "| SLO | Trace | Objective | Strategy | Energy delta | Avg-power delta | Peak-power delta | TTFT p95 | TPOT p95 |", "|---|---|---|---|---:|---:|---:|---:|---:|"]
     for row in winners:
         lines.append(f"| {row['slo']} | {row['trace']} | {row['objective']} | {row['strategy']} | {fmt(row['energy_delta_pct'], 1)}% | {fmt(row['average_power_delta_pct'], 1)}% | {fmt(row['peak_power_delta_pct'], 1)}% | {fmt(row['ttft_p95_ms'])} | {fmt(row['tpot_p95_ms'])} |")
@@ -358,7 +370,7 @@ def write_outputs(config: dict[str, Any], preset: str, run_dir: Path) -> None:
         writer = csv.DictWriter(handle, fieldnames=list(aggregates[0]))
         writer.writeheader()
         writer.writerows(aggregates)
-    (run_dir / "RESULTS.md").write_text(render(preset, aggregates, frontiers, winners))
+    (run_dir / "RESULTS.md").write_text(render(config, preset, aggregates, frontiers, winners))
     print(json.dumps({"event": "report", "rows": len(rows), "output": str(run_dir / "RESULTS.md")}), flush=True)
 
 
@@ -404,50 +416,68 @@ def execute(config_path: Path, config: dict[str, Any], preset: str, model: Path,
                 atomic(pending_path, {"pending": True})
                 try:
                     total = len(selected) * len(config["traces"]) * repeats
-                    print(json.dumps({"event": "start", "preset": preset, "trials": total}), flush=True)
+                    trial_order = config.get("trial_order", "strategy_blocked")
+                    if trial_order not in {"strategy_blocked", "repeat_interleaved"}:
+                        raise ValueError(f"unsupported trial_order: {trial_order}")
+                    if trial_order == "repeat_interleaved":
+                        jobs = [
+                            (strategy, trace, repeat)
+                            for repeat in range(repeats)
+                            for trace in config["traces"]
+                            for strategy in (selected[repeat % len(selected):] + selected[:repeat % len(selected)])
+                        ]
+                    else:
+                        jobs = [
+                            (strategy, trace, repeat)
+                            for strategy in selected
+                            for trace in config["traces"]
+                            for repeat in range(repeats)
+                        ]
+                    print(json.dumps({"event": "start", "preset": preset, "trials": total, "trial_order": trial_order}), flush=True)
                     process, url, command, server_handle = start_server(binary, model, runtime, config["placement"], int(runtime["port"]), run_dir / "server_logs" / "server_all_gpu.log")
                     try:
-                        for strategy in selected:
-                            pending = [(trace, repeat) for trace in config["traces"] for repeat in range(repeats) if not existing.get((strategy["name"], trace["name"], repeat), {}).get("comparable_fixed_horizon")]
-                            if not pending:
+                        warmed: set[str] = set()
+                        for strategy, trace, repeat in jobs:
+                            if existing.get((strategy["name"], trace["name"], repeat), {}).get("comparable_fixed_horizon"):
                                 continue
-                            hw.apply(strategy["prefill"])
-                            warmup = run_request(url, {"name": "warmup", "prompt_tokens": 128, "output_tokens": 16}, 17, float(runtime["request_timeout_s"]))
-                            if not warmup["completion_exact"]:
-                                raise RuntimeError(f"warmup failed for {strategy['name']}: {warmup}")
-                            for trace, repeat in pending:
-                                measured = None
-                                last_error = None
-                                for attempt in range(1, int(config["measurement"]["telemetry_attempts"]) + 1):
-                                    power = None
-                                    try:
-                                        prefill_applied = hw.apply(strategy["prefill"])
-                                        time.sleep(float(config["measurement"]["settle_after_apply_s"]))
-                                        power = Power(run_dir / "telemetry", hardware_config)
-                                        measured = run_trace(url, trace, config["workloads"], int(config["seed"]) + repeat * 1009, float(runtime["request_timeout_s"]), hw, strategy, power, config["measurement"])
-                                        measured["telemetry_attempt"] = attempt
-                                        measured["temperature_latest_c"] = power.thermal_state()["latest_c"]
-                                        measured["temperature_max_c"] = power.thermal_state()["maximum_c"]
-                                        measured["prefill_hardware"] = prefill_applied
-                                        measured["decode_hardware"] = hw.state()
-                                        if power.thermal_state()["exceeded"]:
-                                            raise RuntimeError(f"thermal safety limit reached: {measured['temperature_max_c']} C")
-                                        break
-                                    except RuntimeError as exc:
-                                        last_error = exc
-                                        measured = None
-                                    finally:
-                                        if power is not None:
-                                            power.close()
-                                if measured is None:
-                                    raise RuntimeError(f"trace failed after retries for {strategy['name']}/{trace['name']}: {last_error}")
-                                row = {"schema": "energyinfra-thor-moe-workload-hybrid-result-v3", "preset": preset, "strategy": strategy["name"], "label": strategy["label"], "trace": trace["name"], "repeat": repeat, "model": str(model), "model_sha256": model_sha256, "server_command": command, **measured}
-                                append_row(journal, row)
-                                existing[(strategy["name"], trace["name"], repeat)] = row
-                                print(json.dumps({"event": "trial", "strategy": strategy["name"], "trace": trace["name"], "repeat": repeat, "energy_j": row["fixed_total_energy_j"], "avg_power_w": row["fixed_avg_power_w"], "comparable": row["comparable_fixed_horizon"]}), flush=True)
+                            if strategy["name"] not in warmed:
+                                hw.apply(strategy["prefill"])
+                                warmup = run_request(url, {"name": "warmup", "prompt_tokens": 128, "output_tokens": 16}, 17, float(runtime["request_timeout_s"]))
+                                if not warmup["completion_exact"]:
+                                    raise RuntimeError(f"warmup failed for {strategy['name']}: {warmup}")
+                                warmed.add(strategy["name"])
+                            measured = None
+                            last_error = None
+                            for attempt in range(1, int(config["measurement"]["telemetry_attempts"]) + 1):
+                                power = None
+                                try:
+                                    prefill_applied = hw.apply(strategy["prefill"])
+                                    time.sleep(float(config["measurement"]["settle_after_apply_s"]))
+                                    power = Power(run_dir / "telemetry", hardware_config)
+                                    measured = run_trace(url, trace, config["workloads"], int(config["seed"]) + repeat * 1009, float(runtime["request_timeout_s"]), hw, strategy, power, config["measurement"])
+                                    measured["telemetry_attempt"] = attempt
+                                    measured["temperature_latest_c"] = power.thermal_state()["latest_c"]
+                                    measured["temperature_max_c"] = power.thermal_state()["maximum_c"]
+                                    measured["prefill_hardware"] = prefill_applied
+                                    measured["decode_hardware"] = hw.state()
+                                    if power.thermal_state()["exceeded"]:
+                                        raise RuntimeError(f"thermal safety limit reached: {measured['temperature_max_c']} C")
+                                    break
+                                except RuntimeError as exc:
+                                    last_error = exc
+                                    measured = None
+                                finally:
+                                    if power is not None:
+                                        power.close()
+                            if measured is None:
+                                raise RuntimeError(f"trace failed after retries for {strategy['name']}/{trace['name']}: {last_error}")
+                            row = {"schema": "energyinfra-thor-moe-workload-hybrid-result-v3", "preset": preset, "strategy": strategy["name"], "label": strategy["label"], "trace": trace["name"], "repeat": repeat, "model": str(model), "model_sha256": model_sha256, "server_command": command, **measured}
+                            append_row(journal, row)
+                            existing[(strategy["name"], trace["name"], repeat)] = row
+                            print(json.dumps({"event": "trial", "strategy": strategy["name"], "trace": trace["name"], "repeat": repeat, "energy_j": row["fixed_total_energy_j"], "avg_power_w": row["fixed_avg_power_w"], "comparable": row["comparable_fixed_horizon"]}), flush=True)
                     finally:
                         stop_server(process, server_handle)
-                    atomic(run_dir / "manifest.json", {"schema": "energyinfra-thor-moe-workload-hybrid-manifest-v3", "config": str(config_path), "config_sha256": file_hash(config_path), "preset": preset, "model": str(model), "model_sha256": model_sha256, "binary": str(binary), "binary_sha256": file_hash(binary), "strategies": [item["name"] for item in selected], "trace_hashes": {trace["name"]: object_hash(trace) for trace in config["traces"]}, "trials_expected": total, "quality_scope": config["quality_scope"], "protocol_scope": config["protocol_scope"]})
+                    atomic(run_dir / "manifest.json", {"schema": "energyinfra-thor-moe-workload-hybrid-manifest-v3", "config": str(config_path), "config_sha256": file_hash(config_path), "preset": preset, "model": str(model), "model_sha256": model_sha256, "binary": str(binary), "binary_sha256": file_hash(binary), "strategies": [item["name"] for item in selected], "trace_hashes": {trace["name"]: object_hash(trace) for trace in config["traces"]}, "trials_expected": total, "trial_order": trial_order, "quality_scope": config["quality_scope"], "protocol_scope": config["protocol_scope"]})
                     write_outputs(config, preset, run_dir)
                 finally:
                     hw.restore(snapshot)

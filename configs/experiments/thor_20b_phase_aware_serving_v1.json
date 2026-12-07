@@ -1,0 +1,151 @@
+{
+  "schema": "energyinfra-thor-20b-phase-aware-serving-v1",
+  "report_title": "Thor 20B dense phase-aware serving v1",
+  "seed": 20261107,
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18240,
+    "threads": 4,
+    "context_tokens": 4096,
+    "batch": 512,
+    "ubatch": 256,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 1200
+  },
+  "placement": {"name": "all_gpu", "label": "All GPU", "cpu_moe_layers": 0, "extra_args": []},
+  "strategies": [
+    {
+      "name": "static_native_dynamic",
+      "label": "Native dynamic throughout",
+      "phase_aware": false,
+      "fallback": {"id": "native_dynamic", "mode": "dynamic"},
+      "prefill": {"id": "native_dynamic", "mode": "dynamic"},
+      "decode": {"id": "native_dynamic", "mode": "dynamic"}
+    },
+    {
+      "name": "static_balanced_cap",
+      "label": "Static balanced cap",
+      "phase_aware": false,
+      "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "prefill": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "decode": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000}
+    },
+    {
+      "name": "static_memory_aware_cap",
+      "label": "Static memory-aware cap",
+      "phase_aware": false,
+      "fallback": {"id": "memory_aware_cap", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000},
+      "prefill": {"id": "memory_aware_cap", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000},
+      "decode": {"id": "memory_aware_cap", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000}
+    },
+    {
+      "name": "phase_high_to_memory_aware",
+      "label": "High prefill -> memory-aware decode",
+      "phase_aware": false,
+      "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "prefill": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "decode": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "workload_policies": {
+        "long_512": {
+          "name": "long_512_phase",
+          "phase_aware": true,
+          "minimum_output_tokens": 256,
+          "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+          "prefill": {"id": "queue_power_min", "mode": "cap", "gpu_hz": 1485000000, "emc_hz": 4266000000, "cpu_khz": 1458000},
+          "decode": {"id": "memory_aware_cap", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000}
+        }
+      }
+    },
+    {
+      "name": "phase_high_to_balanced",
+      "label": "High prefill -> balanced decode",
+      "phase_aware": false,
+      "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "prefill": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "decode": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "workload_policies": {
+        "long_512": {
+          "name": "long_512_phase",
+          "phase_aware": true,
+          "minimum_output_tokens": 256,
+          "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+          "prefill": {"id": "queue_power_min", "mode": "cap", "gpu_hz": 1485000000, "emc_hz": 4266000000, "cpu_khz": 1458000},
+          "decode": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000}
+        }
+      }
+    },
+    {
+      "name": "phase_moderate_to_low",
+      "label": "Moderate prefill -> low-power decode",
+      "phase_aware": false,
+      "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "prefill": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "decode": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+      "workload_policies": {
+        "long_512": {
+          "name": "long_512_phase",
+          "phase_aware": true,
+          "minimum_output_tokens": 256,
+          "fallback": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+          "prefill": {"id": "balanced_cap", "mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+          "decode": {"id": "memory_aware_cap", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000}
+        }
+      }
+    }
+  ],
+  "presets": {
+    "quick": {
+      "strategies": ["static_native_dynamic", "static_balanced_cap", "phase_high_to_memory_aware", "phase_high_to_balanced", "phase_moderate_to_low"],
+      "repeats": 1
+    },
+    "full": {
+      "strategies": ["static_native_dynamic", "static_balanced_cap", "static_memory_aware_cap", "phase_high_to_memory_aware", "phase_high_to_balanced", "phase_moderate_to_low"],
+      "repeats": 3
+    }
+  },
+  "traces": [
+    {
+      "name": "mixed_short_long_512",
+      "duration_s": 110.0,
+      "requests": [
+        {"scheduled_time_s": 0.0, "workload": "short_64"},
+        {"scheduled_time_s": 20.0, "workload": "long_512"},
+        {"scheduled_time_s": 40.0, "workload": "short_64"},
+        {"scheduled_time_s": 60.0, "workload": "long_512"}
+      ]
+    },
+    {
+      "name": "burst_long_512",
+      "duration_s": 100.0,
+      "requests": [
+        {"scheduled_time_s": 0.0, "workload": "long_512"},
+        {"scheduled_time_s": 15.0, "workload": "long_512"},
+        {"scheduled_time_s": 30.0, "workload": "long_512"}
+      ]
+    }
+  ],
+  "workloads": {
+    "short_64": {"prompt_tokens": 64, "output_tokens": 64},
+    "long_512": {"prompt_tokens": 512, "output_tokens": 512}
+  },
+  "measurement": {
+    "launch_lead_s": 1.0,
+    "prefill_lead_s": 0.25,
+    "settle_after_apply_s": 0.5,
+    "minimum_samples": 10,
+    "telemetry_attempts": 2,
+    "abort_temperature_c": 85.0,
+    "required_attainment": 0.95
+  },
+  "slo_profiles": [
+    {"name": "interactive_1p5s", "tpot_ms": 75.0, "ttft_ms": {"short_64": 1500.0, "long_512": 1500.0}},
+    {"name": "relaxed_2s", "tpot_ms": 100.0, "ttft_ms": {"short_64": 2000.0, "long_512": 2000.0}}
+  ],
+  "quality_scope": "random-weight fixed-output phase-aware systems experiment; no model-quality claim",
+  "protocol_scope": "sequential non-overlapping controller traces; global hardware switches are intentionally isolated before concurrent admission control",
+  "output_dir": "data/protocol_v2/thor_20b_phase_aware_serving_v1"
+}

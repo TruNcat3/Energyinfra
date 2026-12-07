@@ -1,0 +1,44 @@
+{
+  "schema": "energyinfra-thor-20b-phase-switch-confirmation-v1",
+  "report_title": "Thor 20B phase-switch candidate confirmation",
+  "seed": 20261118,
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18247,
+    "threads": 4,
+    "context_tokens": 4096,
+    "batch": 512,
+    "ubatch": 256,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 1200
+  },
+  "placement": {"name": "all_gpu", "label": "All GPU", "cpu_moe_layers": 0, "extra_args": []},
+  "strategies": [
+    {"name": "static_native_dynamic", "label": "Native dynamic throughout", "phase_aware": false, "fallback": {"id": "native_dynamic", "mode": "dynamic"}, "prefill": {"id": "native_dynamic", "mode": "dynamic"}, "decode": {"id": "native_dynamic", "mode": "dynamic"}},
+    {"name": "static_gpu1116_emc3200", "label": "Static GPU1116 EMC3200", "phase_aware": false, "fallback": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "prefill": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "decode": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}},
+    {"name": "phase_high_to_gpu1116_emc3200", "label": "High prefill -> GPU1116 EMC3200", "phase_aware": false, "fallback": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "prefill": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "decode": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "workload_policies": {"long_512_o256": {"name": "confirm_high_to_gpu1116_emc3200_512", "phase_aware": true, "minimum_output_tokens": 256, "fallback": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "prefill": {"id": "high_cap", "mode": "cap", "gpu_hz": 1575000000, "emc_hz": 4266000000, "cpu_khz": 1458000}, "decode": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}}, "long_1024_o256": {"name": "confirm_high_to_gpu1116_emc3200_1024", "phase_aware": true, "minimum_output_tokens": 256, "fallback": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}, "prefill": {"id": "high_cap", "mode": "cap", "gpu_hz": 1575000000, "emc_hz": 4266000000, "cpu_khz": 1458000}, "decode": {"id": "gpu1116_emc3200", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}}}},
+    {"name": "phase_high_to_low_emc", "label": "High prefill -> GPU1116 EMC2750", "phase_aware": false, "fallback": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}, "prefill": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}, "decode": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}, "workload_policies": {"long_512_o256": {"name": "confirm_high_to_low_emc_512", "phase_aware": true, "minimum_output_tokens": 256, "fallback": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}, "prefill": {"id": "high_cap", "mode": "cap", "gpu_hz": 1575000000, "emc_hz": 4266000000, "cpu_khz": 1458000}, "decode": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}}, "long_1024_o256": {"name": "confirm_high_to_low_emc_1024", "phase_aware": true, "minimum_output_tokens": 256, "fallback": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}, "prefill": {"id": "high_cap", "mode": "cap", "gpu_hz": 1575000000, "emc_hz": 4266000000, "cpu_khz": 1458000}, "decode": {"id": "low_emc", "mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 1458000}}}}
+  ],
+  "presets": {
+    "quick": {"strategies": ["static_native_dynamic", "static_gpu1116_emc3200", "phase_high_to_gpu1116_emc3200", "phase_high_to_low_emc"], "repeats": 1},
+    "full": {"strategies": ["static_native_dynamic", "static_gpu1116_emc3200", "phase_high_to_gpu1116_emc3200", "phase_high_to_low_emc"], "repeats": 4}
+  },
+  "traces": [
+    {"name": "target_1024_o256_serial", "duration_s": 120.0, "requests": [{"scheduled_time_s": 0.0, "workload": "long_1024_o256"}, {"scheduled_time_s": 40.0, "workload": "long_1024_o256"}, {"scheduled_time_s": 80.0, "workload": "long_1024_o256"}]},
+    {"name": "mixed_long_serial", "duration_s": 160.0, "requests": [{"scheduled_time_s": 0.0, "workload": "long_512_o256"}, {"scheduled_time_s": 40.0, "workload": "long_1024_o256"}, {"scheduled_time_s": 80.0, "workload": "long_512_o256"}, {"scheduled_time_s": 120.0, "workload": "long_1024_o256"}]}
+  ],
+  "workloads": {"long_512_o256": {"prompt_tokens": 512, "output_tokens": 256}, "long_1024_o256": {"prompt_tokens": 1024, "output_tokens": 256}},
+  "measurement": {"launch_lead_s": 1.0, "prefill_lead_s": 0.25, "settle_after_apply_s": 0.5, "minimum_samples": 10, "telemetry_attempts": 2, "abort_temperature_c": 85.0, "required_attainment": 0.95},
+  "slo_profiles": [
+    {"name": "relaxed_2s", "tpot_ms": 100.0, "ttft_ms": {"long_512_o256": 2000.0, "long_1024_o256": 2000.0}},
+    {"name": "confirmation_3p5s_tpot100", "tpot_ms": 100.0, "ttft_ms": {"long_512_o256": 3500.0, "long_1024_o256": 3500.0}},
+    {"name": "confirmation_3p5s_tpot110", "tpot_ms": 110.0, "ttft_ms": {"long_512_o256": 3500.0, "long_1024_o256": 3500.0}}
+  ],
+  "quality_scope": "random-weight fixed-output candidate confirmation; no model-quality claim",
+  "protocol_scope": "target long-context and mixed serial low-concurrency traces for candidate confirmation",
+  "output_dir": "data/protocol_v2/thor_20b_phase_switch_confirmation_v1"
+}

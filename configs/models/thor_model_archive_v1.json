@@ -1,0 +1,14 @@
+{
+  "schema": "energyinfra-model-archive-v1",
+  "archive_root": "/mnt/v80-nas2/EnergyInfra/models",
+  "stage_root": "/home/wt/energyinfra/Energyinfra-main/models/staged",
+  "manifest": "/mnt/v80-nas2/EnergyInfra/manifests/thor_model_archive_v1.json",
+  "entries": [
+    {"id": "qwen25_7b_q4", "local": "models/gguf/EnergyInfra-random-Qwen2.5-7B-Q4_K_M.gguf", "archive": "anchors/qwen25_7b_q4/EnergyInfra-random-Qwen2.5-7B-Q4_K_M.gguf"},
+    {"id": "qwen25_14b_q4", "local": "models/random_scale_v1/Qwen2.5-14B-random-v152064-Q4_K_M.gguf", "archive": "anchors/qwen25_14b_q4/Qwen2.5-14B-random-v152064-Q4_K_M.gguf"},
+    {"id": "qwen3moe_13b_a18b_q4", "local": "models/moe_random_v1/Qwen3MoE-13B-A1.8B-random-v151936-Q4_K_M.gguf", "archive": "anchors/qwen3moe_13b_a18b_q4/Qwen3MoE-13B-A1.8B-random-v151936-Q4_K_M.gguf"},
+    {"id": "qwen25_7b_q5", "local": "models/precision_v1/Qwen2.5-7B-random-v152064-Q5_K_M.gguf", "archive": "precision/qwen25_7b_q5/Qwen2.5-7B-random-v152064-Q5_K_M.gguf"},
+    {"id": "qwen25_7b_q8", "local": "models/precision_v1/Qwen2.5-7B-random-v152064-Q8_0.gguf", "archive": "precision/qwen25_7b_q8/Qwen2.5-7B-random-v152064-Q8_0.gguf"},
+    {"id": "qwen25_20b_q4", "local": "models/random_scale_v3/Qwen2.5-20B-random-v152064-Q4_K_M.gguf", "archive": "scale_v3/Qwen2.5-20B-random-v152064-Q4_K_M.gguf"}
+  ]
+}

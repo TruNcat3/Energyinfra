@@ -1,0 +1,88 @@
+{
+  "base_config": "configs/experiments/thor_20b_p2_batch_interleaved_v1.json",
+  "schema": "energyinfra-thor-20b-workload-slo-matrix-v1",
+  "seed": 20261205,
+  "report_title": "Thor 20B workload composition and SLO matrix v1",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18259,
+    "threads": 4,
+    "per_slot_context_tokens": 4096,
+    "startup_timeout_s": 900,
+    "request_timeout_s": 1200,
+    "launch_lead_s": 1.0,
+    "settle_s": 2.0,
+    "cooldown_s": 1.0,
+    "required_stop_type": "limit",
+    "minimum_stream_event_coverage": 0.98,
+    "suppressed_token_ids": [0]
+  },
+  "presets": {
+    "quick": {
+      "strategies": ["native_p4_b512_u256", "balanced_p2_b256_u256", "balanced_p2_b128_u64"],
+      "repeats": 1,
+      "traces": ["short_rate004", "mixed_rate008", "burst_mixed"]
+    },
+    "full": {
+      "strategies": ["native_p4_b512_u256", "balanced_p2_b256_u256", "balanced_p2_b128_u64"],
+      "repeats": 3,
+      "traces": ["short_rate004", "mixed_rate006", "mixed_rate008", "long_decode_rate008", "burst_mixed"]
+    }
+  },
+  "traces": [
+    {"name": "short_rate004", "target_output_tps": 4.0, "duration_s": 96.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97001, "class": "short"},
+      {"request_id": 1, "scheduled_time_s": 16.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97002, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 32.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97003, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 48.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97004, "class": "short"},
+      {"request_id": 4, "scheduled_time_s": 64.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97005, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 80.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97006, "class": "short"}
+    ]},
+    {"name": "mixed_rate006", "target_output_tps": 6.0, "duration_s": 213.333333, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97011, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 35.555556, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97012, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 71.111111, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97013, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 106.666667, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97014, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 142.222222, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97015, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 177.777778, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97016, "class": "short"}
+    ]},
+    {"name": "mixed_rate008", "target_output_tps": 8.0, "duration_s": 160.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97021, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 25.6, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97022, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 51.2, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97023, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 76.8, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97024, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 102.4, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97025, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 128.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97026, "class": "short"}
+    ]},
+    {"name": "long_decode_rate008", "target_output_tps": 8.0, "duration_s": 256.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97031, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 64.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97032, "class": "long"},
+      {"request_id": 2, "scheduled_time_s": 128.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97033, "class": "long"},
+      {"request_id": 3, "scheduled_time_s": 192.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97034, "class": "long"}
+    ]},
+    {"name": "burst_mixed", "target_output_tps": 14.08, "duration_s": 100.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97041, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 1.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97042, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 2.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97043, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 24.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 97044, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 25.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97045, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 26.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 97046, "class": "short"}
+    ]}
+  ],
+  "slo_profiles": [
+    {"name": "interactive_tpot75", "ttft_ms": 1500.0, "tpot_ms": 75.0},
+    {"name": "relaxed_tpot100", "ttft_ms": 2000.0, "tpot_ms": 100.0},
+    {"name": "boundary_tpot105", "ttft_ms": 2000.0, "tpot_ms": 105.0},
+    {"name": "boundary_tpot110", "ttft_ms": 2000.0, "tpot_ms": 110.0}
+  ],
+  "required_slo_attainment": 0.95,
+  "minimum_acceptance_rate": 0.95,
+  "report_mode": "shared_static_batch",
+  "measurement": {"minimum_samples": 20, "abort_temperature_c": 85.0},
+  "quality_scope": "random-weight workload composition and SLO systems experiment; no model-quality claim",
+  "protocol_scope": "same 20B random Q4 runtime and p2 candidates across short, mixed, long-decode and bursty traces; SLO is reported at 75/100/105/110 ms",
+  "output_dir": "data/protocol_v2/thor_20b_workload_slo_matrix_v1"
+}

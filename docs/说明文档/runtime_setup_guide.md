@@ -1,8 +1,6 @@
 # LLM 运行时设置指南
 # LLM Runtime Setup Guide
 
-> 撰写时点状态，仅供参考。
-
 ## 🎯 当前运行时配置
 
 ### 主要运行时：llama.cpp
@@ -21,7 +19,7 @@
 
 ### 已完成
 ✅ **llama.cpp 已安装**
-- 位置: 本地克隆的 llama.cpp 仓库（如 `~/work/llama.cpp`）
+- 位置: `/home/wt/work/llama.cpp`
 - 可执行文件: `llama-cli`
 - 支持的模型格式: GGUF
 
@@ -38,12 +36,12 @@ llama-cli --help
 
 ## 🔧 当前工作模式
 
-### 前置验证: Synthetic Benchmark (已完成)
+### Phase 3: Synthetic Benchmark (已完成)
 - **数据来源**: 合成测试框架
 - **目的**: 验证分析管道和系统架构
 - **状态**: ✅ 完成并验证所有7个前置实验
 
-### 真实模型集成 (准备中)
+### Phase 4: Real Model Integration (准备中)
 - **数据来源**: llama.cpp 真实模型推理
 - **目的**: 获取真实的Jetson Orin性能数据
 - **状态**: ⏳ 等待模型下载和配置
@@ -266,4 +264,5 @@ llama-cli --model tinyllama-1.1b-chat.Q5_K_M.gguf --prompt "test" --n-predict 10
 ---
 
 **更新时间**: 2026-05-08
+**维护状态**: Active
 **负责人**: Energyinfra Team

@@ -1,0 +1,76 @@
+{
+  "schema": "energyinfra-thor-20b-concurrent-phase-admission-v1",
+  "seed": 20261126,
+  "report_title": "Thor 20B concurrent singleton-phase admission frontier v1",
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18255,
+    "threads": 4,
+    "per_slot_context_tokens": 4096,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 1200,
+    "launch_lead_s": 1.0,
+    "settle_s": 2.0,
+    "cooldown_s": 1.0,
+    "required_stop_type": "limit",
+    "minimum_stream_event_coverage": 0.98,
+    "suppressed_token_ids": [0]
+  },
+  "model": "models/staged/qwen25_20b_q4/Qwen2.5-20B-random-v152064-Q4_K_M.gguf",
+  "hardware_points": {
+    "native_dynamic": {"mode": "dynamic"},
+    "balanced_cap": {"mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+    "high_prefill": {"mode": "cap", "gpu_hz": 1575000000, "emc_hz": 4266000000, "cpu_khz": 1458000},
+    "decode_cap": {"mode": "cap", "gpu_hz": 1116000000, "emc_hz": 3200000000, "cpu_khz": 1458000}
+  },
+  "strategies": [
+    {"name": "native_all", "label": "Native dynamic, admit all", "parallel": 4, "batch": 512, "ubatch": 256, "mode": "static", "hardware": "native_dynamic", "admission": {"mode": "all"}},
+    {"name": "balanced_all", "label": "Balanced cap, admit all", "parallel": 2, "batch": 256, "ubatch": 256, "mode": "static", "hardware": "balanced_cap", "admission": {"mode": "all"}},
+    {"name": "balanced_budget_576", "label": "Balanced cap, 576-token budget", "parallel": 2, "batch": 256, "ubatch": 256, "mode": "static", "hardware": "balanced_cap", "admission": {"mode": "token_budget", "max_inflight_output_tokens": 576}},
+    {"name": "singleton_phase_budget_576", "label": "Singleton phase-aware, 576-token budget", "parallel": 2, "batch": 256, "ubatch": 256, "mode": "singleton_phase", "hardware": "balanced_cap", "prefill_hardware": "high_prefill", "decode_hardware": "decode_cap", "admission": {"mode": "token_budget", "max_inflight_output_tokens": 576}, "singleton_classes": ["long"]}
+  ],
+  "presets": {
+    "quick": {"strategies": ["native_all", "balanced_all", "balanced_budget_576", "singleton_phase_budget_576"], "repeats": 1},
+    "full": {"strategies": ["native_all", "balanced_all", "balanced_budget_576", "singleton_phase_budget_576"], "repeats": 3}
+  },
+  "traces": [
+    {"name": "rate_004", "target_output_tps": 4.0, "duration_s": 320.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93001, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 51.2, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93002, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 102.4, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93003, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 153.6, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93004, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 204.8, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93005, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 256.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93006, "class": "short"}
+    ]},
+    {"name": "rate_008", "target_output_tps": 8.0, "duration_s": 160.0, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93011, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 25.6, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93012, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 51.2, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93013, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 76.8, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93014, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 102.4, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93015, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 128.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93016, "class": "short"}
+    ]},
+    {"name": "rate_012", "target_output_tps": 12.0, "duration_s": 106.666667, "requests": [
+      {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93021, "class": "long"},
+      {"request_id": 1, "scheduled_time_s": 17.066667, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93022, "class": "short"},
+      {"request_id": 2, "scheduled_time_s": 34.133333, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93023, "class": "short"},
+      {"request_id": 3, "scheduled_time_s": 51.2, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 93024, "class": "long"},
+      {"request_id": 4, "scheduled_time_s": 68.266667, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93025, "class": "short"},
+      {"request_id": 5, "scheduled_time_s": 85.333333, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 93026, "class": "short"}
+    ]}
+  ],
+  "slo_profiles": [
+    {"name": "interactive_1p5s", "ttft_ms": 1500.0, "tpot_ms": 75.0},
+    {"name": "relaxed_2s", "ttft_ms": 2000.0, "tpot_ms": 100.0}
+  ],
+  "required_slo_attainment": 0.95,
+  "minimum_acceptance_rate": 0.50,
+  "measurement": {"minimum_samples": 20, "abort_temperature_c": 85.0},
+  "quality_scope": "random-weight concurrent singleton-phase admission systems experiment; no model-quality claim",
+  "protocol_scope": "global hardware control; phase-aware prefill is admitted only when no other request is in flight; rejected demand remains in the denominator",
+  "output_dir": "data/protocol_v2/thor_20b_concurrent_phase_admission_v1"
+}

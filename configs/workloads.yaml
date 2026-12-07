@@ -172,20 +172,28 @@ preliminary_experiments:
 
     # GPU 切换
     gpu_switches:
-      - from: "low", to: "high"
-      - from: "high", to: "low"
-      - from: "mid", to: "high"
-      - from: "high", to: "mid"
+      - from: "low"
+        to: "high"
+      - from: "high"
+        to: "low"
+      - from: "mid"
+        to: "high"
+      - from: "high"
+        to: "mid"
 
     # EMC 切换
     emc_switches:
-      - from: "low", to: "high"
-      - from: "high", to: "low"
+      - from: "low"
+        to: "high"
+      - from: "high"
+        to: "low"
 
     # CPU 切换
     cpu_switches:
-      - from: "low", to: "high"
-      - from: "high", to: "low"
+      - from: "low"
+        to: "high"
+      - from: "high"
+        to: "low"
 
     # Phase boundary 切换
     phase_boundary_switch:

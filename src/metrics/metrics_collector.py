@@ -88,10 +88,27 @@ class MetricsCollector:
                 m['cpu_freq_mhz'] = freqs[0]  # All cores same freq on Orin
                 m['cpu_util_avg'] = sum(utils) / len(utils)
 
-        # GPU freq: GR3D_FREQ 0%
-        gpu_freq = re.search(r'GR3D_FREQ\s+(\d+)%', line)
-        if gpu_freq:
-            m['gpu_util_pct'] = int(gpu_freq.group(1))
+        # GPU: older Jetsons expose utilization, Thor exposes clock rates:
+        # GR3D_FREQ 0%  or  GR3D_FREQ @[513,513,513]
+        gpu_clock = re.search(r'GR3D_FREQ\s+@\[((?:[^\]])+)\]', line)
+        if gpu_clock:
+            values = []
+            for value in gpu_clock.group(1).split(','):
+                try:
+                    values.append(float(value.strip()))
+                except ValueError:
+                    pass
+            if values:
+                m['gpu_freq_mhz'] = sum(values) / len(values)
+        else:
+            gpu_util = re.search(r'GR3D_FREQ\s+(\d+)%', line)
+            if gpu_util:
+                m['gpu_util_pct'] = int(gpu_util.group(1))
+
+        # Thor EMC format: EMC_FREQ 17%@665
+        emc_freq = re.search(r'EMC_FREQ\s+(?:\d+%@)?(\d+)', line)
+        if emc_freq:
+            m['emc_freq_mhz'] = float(emc_freq.group(1))
 
         # Temperature: cpu@49.25C  soc2@44.468C  tj@49.25C  etc.
         for match in re.finditer(r'(\w+)@([\d.]+)C', line):
@@ -103,10 +120,13 @@ class MetricsCollector:
 
         # Power: VDD_GPU_SOC 3194mW/3194mW  VDD_CPU_CV 399mW/399mW  VIN_SYS_5V0 4206mW/4206mW
         power_total = 0
-        for match in re.finditer(r'(VDD_\w+|VIN_\w+)\s+(\d+)mW/(\d+)mW', line):
+        for match in re.finditer(r'(VDD_[A-Za-z0-9_]+|VIN(?:_[A-Za-z0-9_]+)?)\s+(\d+)mW/(\d+)mW', line):
             rail, avg_mw, _ = match.group(1), int(match.group(2)), int(match.group(3))
             m[f'power_{rail}_mw'] = avg_mw
-            power_total += avg_mw
+            # VIN is the board input total on Thor and must not be added to
+            # VDD rails again. Keep it as a separately parsed metric.
+            if rail.startswith('VDD_') or rail == 'VIN_SYS_5V0':
+                power_total += avg_mw
         m['power_total_mw'] = power_total
         m['power_total_w'] = power_total / 1000.0
 
@@ -191,11 +211,25 @@ class MetricsCollector:
 
         result = {'n_samples': n, 'duration_s': round(duration, 2)}
 
-        # Total power
-        if 'power_total_mw' in df.columns:
-            result['avg_power_w'] = round(df['power_total_mw'].mean() / 1000.0, 3)
-            result['max_power_w'] = round(df['power_total_mw'].max() / 1000.0, 3)
-            result['total_energy_j'] = round(df['power_total_mw'].mean() * duration / 1000.0, 3)
+        # Total input power.  Thor exposes a bare VIN rail that represents
+        # module/carrier input power; prefer it over the VDD rail subtotal.
+        # Older Jetsons may not expose bare VIN, so retain the subtotal
+        # fallback for those platforms.
+        power_column = (
+            'power_VIN_mw'
+            if 'power_VIN_mw' in df.columns
+            else 'power_total_mw'
+        )
+        if power_column in df.columns:
+            result['avg_power_w'] = round(df[power_column].mean() / 1000.0, 3)
+            result['max_power_w'] = round(df[power_column].max() / 1000.0, 3)
+            result['total_energy_j'] = round(
+                df[power_column].mean() * duration / 1000.0,
+                3,
+            )
+            result['power_source'] = (
+                'VIN' if power_column == 'power_VIN_mw' else 'rail_subtotal'
+            )
 
         # Per-rail power
         for rail in ['VDD_GPU_SOC', 'VDD_CPU_CV', 'VIN_SYS_5V0']:
@@ -204,6 +238,16 @@ class MetricsCollector:
                 short = rail.replace('VDD_', '').replace('VIN_', '').lower()
                 result[f'avg_{short}_w'] = round(df[col].mean() / 1000.0, 3)
 
+        if 'power_VIN_mw' in df.columns:
+            result['avg_vin_w'] = round(df['power_VIN_mw'].mean() / 1000.0, 3)
+
+        for column, name in (
+            ('gpu_freq_mhz', 'avg_gpu_freq_mhz'),
+            ('emc_freq_mhz', 'avg_emc_freq_mhz'),
+        ):
+            if column in df.columns:
+                result[name] = round(df[column].mean(), 3)
+
         # Temperature
         for tcol in ['temp_cpu_c', 'temp_tj_c']:
             if tcol in df.columns:
@@ -211,6 +255,10 @@ class MetricsCollector:
                 result[f'max_{tcol}'] = round(df[tcol].max(), 1)
 
         return result
+
+    def parse_last_run(self) -> Dict:
+        """Return the latest collected energy summary."""
+        return self.compute_energy()
 
     def __enter__(self):
         self.start_collection()

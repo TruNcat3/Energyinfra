@@ -1,0 +1,118 @@
+{
+  "schema": "energyinfra-thor-20b-admission-control-v1",
+  "seed": 20261109,
+  "report_title": "Thor 20B dense admission-control serving v1",
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18242,
+    "threads": 4,
+    "per_slot_context_tokens": 4096,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 1200,
+    "launch_lead_s": 1.0,
+    "settle_s": 2.0,
+    "cooldown_s": 1.0,
+    "required_stop_type": "limit",
+    "minimum_stream_event_coverage": 0.98,
+    "suppressed_token_ids": [0]
+  },
+  "model": "models/staged/qwen25_20b_q4/Qwen2.5-20B-random-v152064-Q4_K_M.gguf",
+  "strategies": [
+    {
+      "name": "native_all",
+      "label": "Native dynamic, admit all",
+      "hardware": "native_dynamic",
+      "parallel": 4,
+      "batch": 512,
+      "ubatch": 256,
+      "admission": {"mode": "all"}
+    },
+    {
+      "name": "balanced_all",
+      "label": "Balanced cap, admit all",
+      "hardware": "balanced_cap",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "admission": {"mode": "all"}
+    },
+    {
+      "name": "balanced_token_budget_576",
+      "label": "Balanced cap, 576-token in-flight budget",
+      "hardware": "balanced_cap",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "admission": {"mode": "token_budget", "max_inflight_output_tokens": 576}
+    },
+    {
+      "name": "balanced_token_budget_1024",
+      "label": "Balanced cap, 1024-token in-flight budget",
+      "hardware": "balanced_cap",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "admission": {"mode": "token_budget", "max_inflight_output_tokens": 1024}
+    },
+    {
+      "name": "balanced_short_only",
+      "label": "Balanced cap, short-request admission",
+      "hardware": "balanced_cap",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "admission": {"mode": "max_output_tokens", "max_output_tokens": 64}
+    },
+    {
+      "name": "memory_budget_576",
+      "label": "Memory-aware cap, 576-token in-flight budget",
+      "hardware": "memory_aware_cap",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "admission": {"mode": "token_budget", "max_inflight_output_tokens": 576}
+    }
+  ],
+  "presets": {
+    "quick": {"strategies": ["native_all", "balanced_all", "balanced_token_budget_576", "balanced_short_only", "memory_budget_576"], "repeats": 1},
+    "full": {"strategies": ["native_all", "balanced_all", "balanced_token_budget_576", "balanced_token_budget_1024", "balanced_short_only", "memory_budget_576"], "repeats": 3}
+  },
+  "traces": [
+    {
+      "name": "saturation_burst_21tps",
+      "duration_s": 120.0,
+      "requests": [
+        {"request_id": 0, "scheduled_time_s": 0.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 91001, "class": "long"},
+        {"request_id": 1, "scheduled_time_s": 6.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91002, "class": "short"},
+        {"request_id": 2, "scheduled_time_s": 12.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91003, "class": "short"},
+        {"request_id": 3, "scheduled_time_s": 18.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 91004, "class": "long"},
+        {"request_id": 4, "scheduled_time_s": 24.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91005, "class": "short"},
+        {"request_id": 5, "scheduled_time_s": 30.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91006, "class": "short"},
+        {"request_id": 6, "scheduled_time_s": 36.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 91007, "class": "long"},
+        {"request_id": 7, "scheduled_time_s": 42.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91008, "class": "short"},
+        {"request_id": 8, "scheduled_time_s": 48.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91009, "class": "short"},
+        {"request_id": 9, "scheduled_time_s": 54.0, "prompt_tokens": 512, "output_tokens": 512, "prompt_seed": 91010, "class": "long"},
+        {"request_id": 10, "scheduled_time_s": 60.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91011, "class": "short"},
+        {"request_id": 11, "scheduled_time_s": 66.0, "prompt_tokens": 64, "output_tokens": 64, "prompt_seed": 91012, "class": "short"}
+      ]
+    }
+  ],
+  "slo_profiles": [
+    {"name": "interactive_1p5s", "ttft_ms": 1500.0, "tpot_ms": 75.0},
+    {"name": "relaxed_2s", "ttft_ms": 2000.0, "tpot_ms": 100.0}
+  ],
+  "required_slo_attainment": 0.95,
+  "minimum_acceptance_rate": 0.50,
+  "hardware_points": {
+    "native_dynamic": {"mode": "dynamic"},
+    "balanced_cap": {"mode": "cap", "gpu_hz": 1359000000, "emc_hz": 3200000000, "cpu_khz": 1458000},
+    "memory_aware_cap": {"mode": "cap", "gpu_hz": 1116000000, "emc_hz": 2750000000, "cpu_khz": 972000}
+  },
+  "quality_scope": "random-weight fixed-output admission-control systems experiment; no model-quality claim",
+  "protocol_scope": "fixed overload arrival trace; rejected requests remain in the demand denominator and are reported explicitly",
+  "output_dir": "data/protocol_v2/thor_20b_admission_control_v1"
+}

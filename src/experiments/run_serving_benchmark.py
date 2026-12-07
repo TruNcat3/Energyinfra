@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Long-running Serving Benchmark (Phase 13, P3)
 
@@ -54,6 +54,7 @@ from typing import Dict, List, Optional, Tuple
 from src.benchmark.llama_cpp_runner import LlamaCppRunner
 from src.metrics.metrics_collector import MetricsCollector
 from src.controller.cap_controller import CapController
+from src.controller.platform_config import load_experiment_config, load_platform_config
 from src.controller.workload_cap_selector import WorkloadCapSelector
 from src.controller.thermal_slo_controller import (
     ThermalSLOCapController, ControllerConfig, WindowState,
@@ -64,6 +65,7 @@ logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+EXPERIMENT_CONFIG = load_experiment_config()
 
 # ── Workload definitions ──
 WORKLOADS = {
@@ -115,7 +117,7 @@ class WindowMetrics:
     model: str = ''
 
     # Cap state
-    cap_mhz: int = 1300
+    cap_mhz: int = EXPERIMENT_CONFIG.get('gpu_max_mhz', 1300)
     cap_action: str = 'keep'
 
     # Request stats
@@ -263,69 +265,68 @@ def setup_baseline(
 
     Returns baseline context dict.
     """
+    gpu_max = EXPERIMENT_CONFIG['gpu_max_mhz']
+    emc_cap = EXPERIMENT_CONFIG['serving_emc_cap_mhz']
+    cpu_cap = EXPERIMENT_CONFIG['serving_cpu_cap_mhz']
     ctx = {
         'baseline': baseline,
-        'current_cap_mhz': 1300,
+        'current_cap_mhz': gpu_max,
         'thermal_controller': None,
     }
 
     if baseline == 'MAXN':
         # Lock GPU/CPU/EMC to max
-        GPU_SYSFS = '/sys/devices/platform/bus@0/17000000.gpu/devfreq/17000000.gpu'
-        with open(f'{GPU_SYSFS}/governor', 'w') as f:
-            f.write('performance')
-        with open(f'{GPU_SYSFS}/max_freq', 'w') as f:
-            f.write('1300500000')
-        with open(f'{GPU_SYSFS}/min_freq', 'w') as f:
-            f.write('1300500000')
-        for cpu in Path('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-            gov = cpu / 'cpufreq' / 'scaling_governor'
-            mx = cpu / 'cpufreq' / 'scaling_max_freq'
-            mn = cpu / 'cpufreq' / 'scaling_min_freq'
-            if gov.exists():
-                try:
-                    open(gov, 'w').write('performance')
-                    open(mx, 'w').write('2201600')
-                    open(mn, 'w').write('2201600')
-                except PermissionError:
-                    pass
-        ctx['current_cap_mhz'] = 1300
+        gpu_max = EXPERIMENT_CONFIG.get('gpu_max_mhz', 1300)
+        emc_max = EXPERIMENT_CONFIG.get('emc_max_mhz', 3199)
+        cpu_max = EXPERIMENT_CONFIG.get('cpu_max_mhz', 2201)
+        lock_info = cc.lock_config(gpu_max, emc_max, cpu_max)
+        if not lock_info.get('ok'):
+            raise RuntimeError(f'MAXN lock failed: {lock_info}')
+        ctx['current_cap_mhz'] = gpu_max
         time.sleep(0.5)
 
     elif baseline == 'Dynamic':
-        cc.restore_dynamic()
-        ctx['current_cap_mhz'] = 1300
+        restored = cc.restore_dynamic()
+        if not restored.get('ok'):
+            raise RuntimeError(f'Dynamic restore failed: {restored}')
+        ctx['current_cap_mhz'] = gpu_max
         time.sleep(0.5)
 
     elif baseline == 'BestStatic':
         # Find best single cap from rate table (lowest avg E/tok)
-        if cap_selector:
-            try:
-                # Use a medium workload as representative
-                best = cap_selector.select(
-                    prompt_length=512, output_length=512,
-                    strategy='min_energy',
-                )
-                cap = best.get('gpu_cap_mhz', 918)
-            except Exception:
-                cap = 918  # Fallback
-        else:
-            cap = 918
-        cc.set_cap(cap, 3199, 1036)
+        if cap_selector is None:
+            raise RuntimeError('BestStatic requires a cap rate table')
+        best = cap_selector.select(
+            prompt_length=512, output_length=512, strategy='min_energy',
+        )
+        if not best:
+            raise RuntimeError('BestStatic selection returned no configuration')
+        cap = best['gpu_cap_mhz']
+        applied = cc.set_cap(cap, emc_cap, cpu_cap)
+        if not applied.get('ok'):
+            raise RuntimeError(f'BestStatic cap failed: {applied}')
         ctx['current_cap_mhz'] = cap
         time.sleep(0.5)
 
     elif baseline == 'Pareto':
-        cc.restore_dynamic()
-        ctx['current_cap_mhz'] = 1300
+        if cap_selector is None:
+            raise RuntimeError('Pareto requires a cap rate table')
+        restored = cc.restore_dynamic()
+        if not restored.get('ok'):
+            raise RuntimeError(f'Pareto restore failed: {restored}')
+        # No cap has been applied yet, even if the first choice is maximum.
+        ctx['current_cap_mhz'] = None
         time.sleep(0.5)
 
     elif baseline == 'ThermalSLO':
-        if thermal_controller:
-            thermal_controller.reset()
-            ctx['thermal_controller'] = thermal_controller
-        cc.restore_dynamic()
-        ctx['current_cap_mhz'] = 1300
+        if thermal_controller is None:
+            raise RuntimeError('ThermalSLO controller is unavailable')
+        thermal_controller.reset()
+        ctx['thermal_controller'] = thermal_controller
+        restored = cc.restore_dynamic()
+        if not restored.get('ok'):
+            raise RuntimeError(f'ThermalSLO restore failed: {restored}')
+        ctx['current_cap_mhz'] = None
         time.sleep(0.5)
 
     return ctx
@@ -340,6 +341,9 @@ def run_serving_benchmark(
     tpot_slo_ms: float = 50.0,
     quick: bool = False,
     checkpoint: bool = False,
+    cap_rate_table: Optional[str] = None,
+    lock_rate_table: Optional[str] = None,
+    output_dir: str = 'data/serving_benchmark',
 ):
     """Run long-serving benchmark with one baseline × one trace.
 
@@ -353,7 +357,7 @@ def run_serving_benchmark(
         quick: Quick mode (5min, short_chat only)
         checkpoint: Save intermediate results
     """
-    output_dir = Path('data/serving_benchmark')
+    output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     model_name = Path(model_path).stem
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -379,7 +383,7 @@ def run_serving_benchmark(
     logger.info("Loading model...")
     runner = LlamaCppRunner(
         model_path=model_path,
-        n_gpu_layers=-1, n_ctx=4096, n_threads=4,
+        n_gpu_layers=-1, n_ctx=EXPERIMENT_CONFIG.get('n_ctx', 4096), n_threads=4,
     )
     logger.info("Model loaded, warming up...")
     runner.warmup(2)
@@ -391,8 +395,11 @@ def run_serving_benchmark(
     # Load rate tables for selectors
     cap_files = sorted(Path('data/rate_tables').glob('cap_rate_table_with_savings_*.parquet'))
     lock_files = sorted(Path('data/rate_tables').glob('lock_rate_table_*.parquet'))
-    cap_rt = str(cap_files[-1]) if cap_files else ''
-    lock_rt = str(lock_files[-1]) if lock_files else ''
+    cap_rt = cap_rate_table or (str(cap_files[-1]) if cap_files else '')
+    lock_rt = lock_rate_table or (str(lock_files[-1]) if lock_files else '')
+    for table in (cap_rt, lock_rt):
+        if table and not Path(table).is_file():
+            raise FileNotFoundError(table)
 
     cap_selector = None
     if cap_rt:
@@ -407,8 +414,22 @@ def run_serving_benchmark(
 
     thermal_config = ControllerConfig(
         tpot_slo_ms=tpot_slo_ms,
-        gpu_caps=[408, 510, 612, 714, 816, 918, 1020, 1122, 1224, 1300],
+        gpu_caps=EXPERIMENT_CONFIG['gpu_caps_mhz'],
+        emc_cap_mhz=EXPERIMENT_CONFIG['serving_emc_cap_mhz'],
+        cpu_cap_mhz=EXPERIMENT_CONFIG['serving_cpu_cap_mhz'],
+        window_interval_s=window_interval_s,
     )
+    metadata = {
+        'platform': load_platform_config(),
+        'controller': asdict(thermal_config),
+        'baseline': baseline, 'trace': trace, 'model': model_name,
+        'cap_rate_table': cap_rt, 'lock_rate_table': lock_rt,
+        'duration_min': duration_min,
+    }
+    (output_dir / f'serving_metadata_{baseline}_{trace}_{timestamp}.json').write_text(
+        json.dumps(metadata, indent=2) + '\n'
+    )
+    logger.info('Serving configuration: %s', json.dumps(metadata))
     thermal_controller = None
     if cap_rt:
         try:
@@ -457,18 +478,22 @@ def run_serving_benchmark(
                 )
                 new_cap = sel.get('gpu_cap_mhz', ctx['current_cap_mhz'])
                 if new_cap != ctx['current_cap_mhz']:
-                    cc.set_cap(new_cap, 3199, 1036)
+                    applied = cc.set_cap(
+                        new_cap, thermal_config.emc_cap_mhz, thermal_config.cpu_cap_mhz,
+                    )
+                    if not applied.get('ok'):
+                        raise RuntimeError(f'Pareto cap failed: {applied}')
                     ctx['current_cap_mhz'] = new_cap
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError('Pareto selection/application failed') from exc
 
         # ── Per-request initial cap for ThermalSLO (first request only) ──
         elif baseline == 'ThermalSLO' and thermal_controller and window_id == 0 and req_idx == 0:
             try:
                 init = thermal_controller.select_initial_cap(pl, ol)
                 ctx['current_cap_mhz'] = init['gpu_cap_mhz']
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError('ThermalSLO initial cap failed') from exc
 
         # ── Run inference ──
         try:
@@ -483,11 +508,7 @@ def run_serving_benchmark(
             result['request_id'] = req_idx
             request_results.append(result)
         except Exception as e:
-            logger.error(f"Request {req_idx} failed: {e}")
-            request_results.append({
-                'error': str(e), 'baseline': baseline, 'trace': trace,
-                'window_id': window_id, 'request_id': req_idx,
-            })
+            raise RuntimeError(f'Request {req_idx} failed') from e
 
         # ── Accumulate window metrics ──
         if not current_window.n_requests:
@@ -583,7 +604,7 @@ def run_serving_benchmark(
                     current_window.cap_action = state.cap_action.value
                     current_window.cap_switch_count = state.cap_switch_count
                 except Exception as e:
-                    logger.error(f"ThermalSLO update failed: {e}")
+                    raise RuntimeError('ThermalSLO update failed') from e
 
             window_metrics_list.append(current_window)
 
@@ -687,12 +708,19 @@ Examples:
                         help='Quick mode: 5min short_chat')
     parser.add_argument('--all', action='store_true',
                         help='Run all baselines × all traces (sequential)')
+    parser.add_argument('--baselines', nargs='+',
+                        choices=['MAXN', 'Dynamic', 'BestStatic', 'Pareto', 'ThermalSLO'],
+                        help='With --all, run only these baselines over all traces')
+    parser.add_argument('--cap-rate-table')
+    parser.add_argument('--lock-rate-table')
+    parser.add_argument('--output-dir', default='data/serving_benchmark')
     args = parser.parse_args()
 
     if args.all:
-        baselines = ['MAXN', 'Dynamic', 'BestStatic', 'Pareto', 'ThermalSLO']
+        baselines = args.baselines or ['MAXN', 'Dynamic', 'BestStatic', 'Pareto', 'ThermalSLO']
         traces = list(TRACE_DISTRIBUTIONS.keys())
         all_results = []
+        failures = []
         for bl in baselines:
             for tr in traces:
                 logger.info(f"\n{'#'*60}")
@@ -706,10 +734,22 @@ Examples:
                         duration_min=args.duration_min,
                         window_interval_s=args.window_interval_s,
                         tpot_slo_ms=args.tpot_slo_ms,
+                        cap_rate_table=args.cap_rate_table,
+                        lock_rate_table=args.lock_rate_table,
+                        output_dir=args.output_dir,
                     )
                     all_results.append(result)
                 except Exception as e:
                     logger.error(f"Failed {bl}×{tr}: {e}")
+                    failures.append({'baseline': bl, 'trace': tr, 'error': str(e)})
+                finally:
+                    try:
+                        restored = CapController().restore_dynamic()
+                        if not restored.get('ok'):
+                            raise RuntimeError(str(restored))
+                    except Exception as exc:
+                        failures.append({'baseline': bl, 'trace': tr, 'restore_error': str(exc)})
+                        logger.error('Frequency restoration failed: %s', exc)
                 # Cooldown between experiments
                 time.sleep(30)
 
@@ -717,9 +757,17 @@ Examples:
         if all_results:
             summary_df = pd.DataFrame(all_results)
             ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-            summary_path = Path('data/serving_benchmark') / f'serving_summary_{ts}.csv'
+            summary_path = Path(args.output_dir) / f'serving_summary_{ts}.csv'
             summary_df.to_csv(summary_path, index=False)
-            logger.info(f"\nAll experiments complete. Summary: {summary_path}")
+            logger.info('Completed %d/%d experiments. Summary: %s',
+                        len(all_results), len(baselines) * len(traces), summary_path)
+        if failures:
+            failure_dir = Path(args.output_dir)
+            failure_dir.mkdir(parents=True, exist_ok=True)
+            failure_path = failure_dir / f"serving_failures_{datetime.now():%Y%m%d_%H%M%S}.json"
+            failure_path.write_text(json.dumps(failures, indent=2) + '\n')
+            logger.error('Incomplete run; failures saved to %s', failure_path)
+            raise SystemExit(1)
     else:
         run_serving_benchmark(
             model_path=args.model,
@@ -729,4 +777,7 @@ Examples:
             window_interval_s=args.window_interval_s,
             tpot_slo_ms=args.tpot_slo_ms,
             quick=args.quick,
+            cap_rate_table=args.cap_rate_table,
+            lock_rate_table=args.lock_rate_table,
+            output_dir=args.output_dir,
         )

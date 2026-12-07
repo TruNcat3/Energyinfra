@@ -1,0 +1,52 @@
+{
+  "schema": "energyinfra-thor-moe-placement-power-v1",
+  "seed": 20261019,
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "hardware_point": {"mode": "dynamic"},
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port_base": 18420,
+    "threads": 4,
+    "context_tokens": 4096,
+    "batch": 512,
+    "ubatch": 256,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 900
+  },
+  "placements": [
+    {"name": "all_gpu", "label": "All GPU", "cpu_moe_layers": 0, "extra_args": []},
+    {"name": "partial_cpu_moe_2", "label": "First 2 MoE layers on CPU", "cpu_moe_layers": 2, "extra_args": ["--n-cpu-moe", "2"]},
+    {"name": "partial_cpu_moe_4", "label": "First 4 MoE layers on CPU", "cpu_moe_layers": 4, "extra_args": ["--n-cpu-moe", "4"]},
+    {"name": "partial_cpu_moe_6", "label": "First 6 MoE layers on CPU", "cpu_moe_layers": 6, "extra_args": ["--n-cpu-moe", "6"]},
+    {"name": "partial_cpu_moe_8", "label": "First 8 MoE layers on CPU", "cpu_moe_layers": 8, "extra_args": ["--n-cpu-moe", "8"]},
+    {"name": "partial_cpu_moe_10", "label": "First 10 MoE layers on CPU", "cpu_moe_layers": 10, "extra_args": ["--n-cpu-moe", "10"]},
+    {"name": "partial_cpu_moe_14", "label": "First 14 MoE layers on CPU", "cpu_moe_layers": 14, "extra_args": ["--n-cpu-moe", "14"]},
+    {"name": "cpu_moe", "label": "All MoE layers on CPU", "cpu_moe_layers": 20, "extra_args": ["--cpu-moe"]}
+  ],
+  "presets": {
+    "quick": {"placements": ["all_gpu", "partial_cpu_moe_10", "cpu_moe"], "repeats": 1},
+    "full": {"placements": ["all_gpu", "partial_cpu_moe_2", "partial_cpu_moe_4", "partial_cpu_moe_6", "partial_cpu_moe_8", "partial_cpu_moe_10", "partial_cpu_moe_14", "cpu_moe"], "repeats": 3}
+  },
+  "workloads": [
+    {"name": "short_prompt", "prompt_tokens": 128, "output_tokens": 128},
+    {"name": "long_prompt", "prompt_tokens": 1024, "output_tokens": 128}
+  ],
+  "measurement": {
+    "idle_window_s": 2.0,
+    "inter_case_s": 1.0,
+    "minimum_samples": 5,
+    "telemetry_attempts": 2,
+    "abort_temperature_c": 85.0
+  },
+  "slo_profiles": [
+    {"name": "strict_20", "tpot_ms": 20.0, "ttft_ms": {"short_prompt": 150.0, "long_prompt": 500.0}},
+    {"name": "balanced_30", "tpot_ms": 30.0, "ttft_ms": {"short_prompt": 200.0, "long_prompt": 750.0}},
+    {"name": "edge_50", "tpot_ms": 50.0, "ttft_ms": {"short_prompt": 500.0, "long_prompt": 1500.0}},
+    {"name": "relaxed_100", "tpot_ms": 100.0, "ttft_ms": {"short_prompt": 1000.0, "long_prompt": 3000.0}}
+  ],
+  "quality_scope": "random-weight fixed-output systems experiment; no model-quality claim",
+  "output_dir": "data/protocol_v2/thor_moe_placement_power_v1"
+}

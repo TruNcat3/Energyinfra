@@ -11,9 +11,12 @@
 #   sudo nohup bash scripts/active/run_e2e_benchmark_all.sh >> logs/run_e2e_benchmark_all.log 2>&1 &
 #   tail -f logs/run_e2e_benchmark_all.log
 
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-cd "$REPO_ROOT"
-PYTHON="$PY"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
+PYTHON="${PYTHON:-$PROJECT_DIR/.venv-thor/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+    PYTHON="python3"
+fi
 
 mkdir -p logs
 

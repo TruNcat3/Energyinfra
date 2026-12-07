@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/wt/work/Energyinfra/jetson_llm_env/bin/python3
 """
 Cap Profiling Experiment (Phase 10)
 
@@ -40,14 +40,16 @@ from typing import Dict, List
 from src.benchmark.llama_cpp_runner import LlamaCppRunner
 from src.metrics.metrics_collector import MetricsCollector
 from src.controller.cap_controller import CapController
+from src.controller.platform_config import load_experiment_config
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 # ── Experiment config ──
-GPU_CAPS = [612, 816, 1020, 1300]
-EMC_CAPS = [204, 665, 2133, 3199]
-CPU_CAP = 1036  # Fixed for first version
+EXPERIMENT_CONFIG = load_experiment_config()
+GPU_CAPS = EXPERIMENT_CONFIG.get('gpu_caps_mhz', [612, 816, 1020, 1300])
+EMC_CAPS = EXPERIMENT_CONFIG.get('emc_caps_mhz', [204, 665, 2133, 3199])
+CPU_CAP = EXPERIMENT_CONFIG.get('cpu_cap_mhz', 1036)
 
 WORKLOADS = {
     'p64_o64':     {'prompt_length': 64,   'output_length': 64},
@@ -184,27 +186,13 @@ def run_maxn_baseline(
     prompt_length: int, output_length: int,
 ) -> Dict:
     """Run inference under MAXN: all frequencies locked at max, performance governor."""
-    # Lock GPU/CPU/EMC to max frequencies
-    GPU_SYSFS_PATH = '/sys/devices/platform/bus@0/17000000.gpu/devfreq/17000000.gpu'
-    with open(f'{GPU_SYSFS_PATH}/governor', 'w') as f:
-        f.write('performance')
-    with open(f'{GPU_SYSFS_PATH}/max_freq', 'w') as f:
-        f.write('1300500000')
-    with open(f'{GPU_SYSFS_PATH}/min_freq', 'w') as f:
-        f.write('1300500000')
-
-    from pathlib import Path as PPath
-    for cpu in PPath('/sys/devices/system/cpu').glob('cpu[0-9]*'):
-        gov = cpu / 'cpufreq' / 'scaling_governor'
-        mx = cpu / 'cpufreq' / 'scaling_max_freq'
-        mn = cpu / 'cpufreq' / 'scaling_min_freq'
-        if gov.exists():
-            try:
-                open(gov, 'w').write('performance')
-                open(mx, 'w').write('2201600')
-                open(mn, 'w').write('2201600')
-            except PermissionError:
-                pass
+    paths = cc.paths
+    gpu_max = max(paths.gpu_available_hz() or [1_575_000_000]) // 1_000_000
+    cpu_max = max(paths.cpu_available_hz() or [2_601_000]) // 1_000
+    emc_max = max(paths.emc_available_hz() or [4_266_000_000]) // 1_000_000
+    lock_info = cc.lock_config(gpu_max, emc_max, cpu_max)
+    if not lock_info.get('ok'):
+        raise RuntimeError(f'MAXN lock failed: {lock_info}')
 
     time.sleep(0.3)
     runner.warmup(WARMUP_RUNS)
@@ -226,9 +214,9 @@ def run_maxn_baseline(
 
     result.update({
         'control_mode': 'maxn',
-        'target_gpu_cap_mhz': 1300,
-        'target_emc_cap_mhz': 3199,
-        'target_cpu_cap_mhz': 2201,
+        'target_gpu_cap_mhz': gpu_max,
+        'target_emc_cap_mhz': emc_max,
+        'target_cpu_cap_mhz': cpu_max,
         'actual_gpu_mhz': state_after['actual_gpu_mhz'],
         'actual_emc_mhz': state_after['actual_emc_mhz'],
         'actual_cpu_mhz': state_after['actual_cpu_mhz'],
@@ -280,7 +268,7 @@ def run_experiment(quick: bool = False, model_path: str = 'models/gguf/Phi-3-min
     logger.info("Loading model...")
     runner = LlamaCppRunner(
         model_path=model_path,
-        n_gpu_layers=-1, n_ctx=4096, n_threads=4
+        n_gpu_layers=-1, n_ctx=EXPERIMENT_CONFIG.get('n_ctx', 4096), n_threads=4
     )
     logger.info("Model loaded")
 
@@ -405,9 +393,9 @@ def run_experiment(quick: bool = False, model_path: str = 'models/gguf/Phi-3-min
                 record = {
                     'timestamp': datetime.now().isoformat(),
                     'control_mode': 'maxn',
-                    'gpu_cap_mhz': 1300,
-                    'emc_cap_mhz': 3199,
-                    'cpu_cap_mhz': 2201,
+                    'gpu_cap_mhz': max(cc.paths.gpu_available_hz() or [1_575_000_000]) // 1_000_000,
+                    'emc_cap_mhz': max(cc.paths.emc_available_hz() or [4_266_000_000]) // 1_000_000,
+                    'cpu_cap_mhz': max(cc.paths.cpu_available_hz() or [2_601_000]) // 1_000,
                     'workload': wl_name,
                     'prompt_length': pl,
                     'output_length': ol,
@@ -449,8 +437,8 @@ def run_experiment(quick: bool = False, model_path: str = 'models/gguf/Phi-3-min
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='Cap Profiling Experiment')
-    parser.add_argument('--quick', action='store', help='Quick mode')
-    parser.add_argument('--model', type=str, default='models/gguf/Phi-3-mini-4k-instruct-q4.gguf',
+    parser.add_argument('--quick', action='store_true', help='Quick mode')
+    parser.add_argument('--model', type=str, default='models/gguf/EnergyInfra-random-Qwen2.5-7B-Q4_K_M.gguf',
                         help='Path to GGUF model file')
     parser.add_argument('--gpu-only', action='store_true',
                         help='GPU-only sweep (skip EMC caps, fix at max)')

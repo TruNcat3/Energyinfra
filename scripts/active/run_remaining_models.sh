@@ -20,9 +20,12 @@
 # Resume (same command, auto-skips completed):
 #   sudo nohup bash scripts/active/run_remaining_models.sh >> logs/run_remaining_models.log 2>&1 &
 
-source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-cd "$REPO_ROOT"
-PYTHON="$PY"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
+PYTHON="${PYTHON:-$PROJECT_DIR/.venv-thor/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+    PYTHON="python3"
+fi
 SCRIPTS="src/experiments"
 
 mkdir -p logs
