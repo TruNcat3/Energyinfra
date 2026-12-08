@@ -62,5 +62,16 @@ This stage is intentionally plan-only: it does not write `/sys`, start
 `llama-server`, or alter an existing campaign. The future online runner should
 load and revalidate this plan immediately before applying the selected
 static/phase/admission strategy through the existing hardware and restore
-boundaries. No runner should reimplement SLO filtering locally.
+boundaries. Stage 1B now exposes this as an optional execution gate:
+
+```bash
+sudo -E bash scripts/active/run_thor_joint_serving_stage1b_nohup.sh \
+  run full --policy-plan /path/to/policy_plan.json \
+  --policy-slo edge_relaxed
+```
+
+The gate is opt-in; without `--policy-plan` the historical all-strategy sweep
+is unchanged. With it, a missing hard-SLO decision or any strategy/hardware/
+runtime mapping drift aborts before hardware application and server startup.
+No runner should reimplement SLO filtering locally.
 

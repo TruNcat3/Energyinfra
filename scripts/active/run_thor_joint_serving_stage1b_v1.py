@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from scripts.active.run_energyinfra_v2 import Hardware, Power, atomic, file_hash
+from src.energyinfra.control.serving_plan import validate_plan_for_serving
 
 
 DEFAULT_CONFIG = ROOT / "configs/experiments/thor_joint_serving_stage1b_v2.json"
@@ -644,16 +645,45 @@ def release_ownership(path: Path) -> None:
             os.chown(Path(current) / name, int(uid), int(gid))
 
 
-def execute(config_path: Path, preset: str, run_dir: Path) -> None:
+def execute(
+    config_path: Path,
+    preset: str,
+    run_dir: Path,
+    policy_plan_path: Path | None = None,
+    policy_slo: str | None = None,
+) -> None:
     if os.geteuid() != 0:
         raise RuntimeError("Stage 1B run requires sudo -E for hardware controls")
     experiment, hardware_cfg, server_binary, model, traces = validate_prepared(config_path, preset, run_dir)
+    selected_by_profile = None
+    if policy_plan_path is not None:
+        if not policy_slo:
+            raise RuntimeError("--policy-slo is required with --policy-plan")
+        policy_plan = load_json(policy_plan_path)
+        selected_by_profile = validate_plan_for_serving(
+            policy_plan,
+            experiment,
+            profiles=sorted({str(trace["profile"]) for trace in traces}),
+            slo_name=policy_slo,
+        )
+        atomic(
+            run_dir / "policy_plan_used.json",
+            {"source": str(policy_plan_path), "slo": policy_slo, "plan": policy_plan},
+        )
     results_dir = run_dir / "results"
     logs_dir = run_dir / "server_logs"
     telemetry_dir = run_dir / "telemetry"
     for directory in (results_dir, logs_dir, telemetry_dir):
         directory.mkdir(parents=True, exist_ok=True)
-    jobs = [(trace, strategy) for trace in traces for strategy in experiment["strategies"]]
+    jobs = [
+        (trace, strategy)
+        for trace in traces
+        for strategy in experiment["strategies"]
+        if selected_by_profile is None
+        or strategy["name"] == (
+            selected_by_profile[str(trace["profile"])]["name"]
+        )
+    ]
     pending = [job for job in jobs if not result_path(run_dir, job[0]["profile"], job[0]["repeat"], job[1]["name"]).exists()]
     if not pending:
         emit(event="nothing_pending", jobs=len(jobs))
@@ -981,6 +1011,8 @@ def main() -> None:
     parser.add_argument("--preset", choices=["quick", "full"], default="quick")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--run-dir")
+    parser.add_argument("--policy-plan", help="Optional hard-SLO policy_plan.json generated offline")
+    parser.add_argument("--policy-slo", help="SLO name selected in --policy-plan")
     args = parser.parse_args()
     config_path = resolve(args.config)
     experiment = load_json(config_path)
@@ -988,7 +1020,13 @@ def main() -> None:
     if args.stage == "prepare":
         prepare(config_path, args.preset, run_dir)
     elif args.stage == "run":
-        execute(config_path, args.preset, run_dir)
+        execute(
+            config_path,
+            args.preset,
+            run_dir,
+            resolve(args.policy_plan) if args.policy_plan else None,
+            args.policy_slo,
+        )
     elif args.stage == "report":
         report(config_path, args.preset, run_dir)
     else:

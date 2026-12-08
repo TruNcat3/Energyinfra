@@ -208,6 +208,61 @@ def build_serving_plan(
     }
 
 
+def validate_plan_for_serving(
+    plan: Mapping[str, Any],
+    serving_config: Mapping[str, Any],
+    *,
+    profiles: list[str],
+    slo_name: str,
+) -> dict[str, dict[str, Any]]:
+    """Validate a hard plan and return the runner strategy for each profile.
+
+    This is deliberately stricter than offline planning.  A serving runner may
+    only execute a named strategy if every runtime and hardware field in the
+    plan still matches the current experiment manifest.
+    """
+
+    if plan.get("schema") != "energyinfra-thor-serving-policy-plan-v1":
+        raise ServingPlanError("unsupported serving policy plan schema")
+    if plan.get("mode") != "hard":
+        raise ServingPlanError("online serving requires a hard-SLO policy plan")
+    if plan.get("hardware_mutation") is not False or plan.get("execution_status") != "plan_only":
+        raise ServingPlanError("policy plan has an invalid execution-safety marker")
+    catalog = _catalog(serving_config)
+    hardware_points = serving_config.get("hardware_points", {})
+    decisions = plan.get("decisions")
+    if not isinstance(decisions, list):
+        raise ServingPlanError("policy plan has no decisions")
+    result: dict[str, dict[str, Any]] = {}
+    for profile in profiles:
+        matches = [
+            decision for decision in decisions
+            if decision.get("profile") == profile and decision.get("slo", {}).get("name") == slo_name
+        ]
+        if len(matches) != 1:
+            raise ServingPlanError(f"policy plan needs exactly one decision for {profile}/{slo_name}")
+        selected = matches[0].get("selected")
+        if matches[0].get("status") != "selected" or not isinstance(selected, Mapping):
+            raise ServingPlanError(f"policy plan has no hard-SLO candidate for {profile}/{slo_name}")
+        name = str(selected.get("strategy", ""))
+        if name not in catalog:
+            raise ServingPlanError(f"policy plan selected unknown strategy {name!r}")
+        strategy = catalog[name]
+        expected_runner = {
+            "strategy_name": name,
+            "parallel": strategy["parallel"],
+            "batch": strategy["batch"],
+            "ubatch": strategy["ubatch"],
+            "hardware": strategy["hardware"],
+        }
+        if selected.get("runner") != expected_runner:
+            raise ServingPlanError(f"policy plan runner mapping drifted for {profile}: {name}")
+        if selected.get("hardware_point") != hardware_points[strategy["hardware"]]:
+            raise ServingPlanError(f"policy plan hardware mapping drifted for {profile}: {name}")
+        result[profile] = dict(strategy)
+    return result
+
+
 def render_plan(plan: Mapping[str, Any], *, source_summary: str, serving_config: str) -> str:
     """Render a concise plan while keeping full provenance in JSON."""
 

@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import unittest
 
-from src.energyinfra.control.serving_plan import ServingPlanError, build_serving_plan
+from src.energyinfra.control.serving_plan import (
+    ServingPlanError,
+    build_serving_plan,
+    validate_plan_for_serving,
+)
 
 
 SERVING = {
@@ -71,6 +75,34 @@ class ServingPolicyPlanTests(unittest.TestCase):
                 [row("not_in_manifest", 1, 1, 1, 1)],
                 SERVING, POLICY, mode="hard", preference_name="power_first",
             )
+
+    def test_online_validation_returns_manifest_strategy(self):
+        plan = build_serving_plan(
+            [
+                row("native_dynamic_serial", 50, 5, 500, 50),
+                row("energyinfra_balanced", 40, 4, 700, 70),
+            ],
+            SERVING,
+            POLICY,
+            mode="hard",
+            preference_name="power_first",
+        )
+        selected = validate_plan_for_serving(
+            plan, SERVING, profiles=["edge_light"], slo_name="edge"
+        )
+        self.assertEqual(selected["edge_light"]["name"], "energyinfra_balanced")
+
+    def test_online_validation_rejects_mapping_drift(self):
+        plan = build_serving_plan(
+            [row("native_dynamic_serial", 50, 5, 500, 50)],
+            SERVING,
+            POLICY,
+            mode="hard",
+            preference_name="power_first",
+        )
+        plan["decisions"][0]["selected"]["runner"]["batch"] = 1
+        with self.assertRaises(ServingPlanError):
+            validate_plan_for_serving(plan, SERVING, profiles=["edge_light"], slo_name="edge")
 
 
 if __name__ == "__main__":
