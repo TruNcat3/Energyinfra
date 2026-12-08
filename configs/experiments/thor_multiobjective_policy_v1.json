@@ -1,0 +1,45 @@
+{
+  "schema": "energyinfra-thor-multiobjective-policy-v1",
+  "description": "Explicit hard/soft SLO and user-preference policies for workload-conditioned selection",
+  "hard_slo": {
+    "required_attainment": 0.95,
+    "objectives": [
+      "avg_power_w",
+      "energy_per_token_j",
+      "ttft_p95_ms",
+      "tpot_p95_ms"
+    ]
+  },
+  "soft_slo": {
+    "objectives": [
+      "slo_violation_rate",
+      "avg_power_w",
+      "energy_per_token_j",
+      "ttft_p95_ms",
+      "tpot_p95_ms"
+    ]
+  },
+  "preferences": {
+    "power_first": {
+      "slo_violation_rate": 0.35,
+      "avg_power_w": 0.35,
+      "energy_per_token_j": 0.15,
+      "ttft_p95_ms": 0.075,
+      "tpot_p95_ms": 0.075
+    },
+    "energy_first": {
+      "slo_violation_rate": 0.2,
+      "avg_power_w": 0.15,
+      "energy_per_token_j": 0.45,
+      "ttft_p95_ms": 0.1,
+      "tpot_p95_ms": 0.1
+    },
+    "latency_first": {
+      "slo_violation_rate": 0.2,
+      "avg_power_w": 0.05,
+      "energy_per_token_j": 0.05,
+      "ttft_p95_ms": 0.3,
+      "tpot_p95_ms": 0.4
+    }
+  }
+}

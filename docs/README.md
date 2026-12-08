@@ -6,6 +6,7 @@
 - [Thor 当前研究状态](research/thor_current_status_20261015.md)
 - [Thor 当前研究状态与多目标结果总览（2026-12-01）](research/thor_current_status_20261113.md)
 - [代码与实验组织方式](architecture/code_and_experiment_structure.md)
+- [统一多目标策略选择](architecture/multi_objective_policy_v1.md)
 - [Thor 复现实验指南](operations/thor_reproduction.md)
 
 ## 当前实验协议

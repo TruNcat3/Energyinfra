@@ -79,6 +79,9 @@ docs/              protocol, results and reproducibility documentation
   locking, phase-switch and percentile primitives.
 - [x] Add package-level contract tests for config inheritance, atomic output,
   percentile semantics, compatibility imports and phase-switch validation.
+- [x] Add a dependency-light hard/soft SLO Pareto selector with explicit
+  power-first, energy-first and latency-first preferences, plus an offline
+  summary adapter.
 - [ ] Migrate telemetry/platform/serving adapters after raw-output parity tests.
 
 ## Non-goals

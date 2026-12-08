@@ -64,6 +64,7 @@ SLO 过滤 + 多目标 Pareto 分析
 - [20B workload × SLO 矩阵](docs/experiments/thor_20b_workload_slo_matrix_v1.md)
 - [Phase/control 路径分离实验](docs/experiments/thor_phase_control_path_v1.md)
 - [代码与实验重构计划](docs/architecture/refactor_plan_20261205.md)
+- [统一多目标策略选择](docs/architecture/multi_objective_policy_v1.md)
 - [串行边端协议说明](docs/experiments/thor_edge_interactive_think_v1.md)
 - [配置文件组织](configs/README.md)
 - [脚本组织](scripts/README.md)
