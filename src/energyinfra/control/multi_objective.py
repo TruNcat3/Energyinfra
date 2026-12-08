@@ -172,6 +172,9 @@ def select_candidates(
 
     frontier = pareto_frontier(eligible, objectives)
     frontier_names = {row.get("strategy") for row in frontier}
+    for row in frontier:
+        row["hard_slo_feasible"] = hard_slo_feasible(row, constraint)
+        row["multiobjective_pareto"] = True
     for row in eligible:
         row["hard_slo_feasible"] = hard_slo_feasible(row, constraint)
         if row.get("strategy") in frontier_names:

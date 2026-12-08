@@ -12,3 +12,8 @@
 可以使用 `base_config` 继承旧配置，但当前兼容层采用浅合并语义。若修改嵌套字段，
 请在子配置中显式给出完整嵌套对象，并创建新的版本号。
 
+多目标 serving 计划使用
+`thor_multiobjective_serving_plan_v1.json`：它同时引用冻结 summary、serving
+策略目录和多目标偏好，不包含硬件写入。计划生成后，实际 runner 仍需重新校验
+策略名、硬件点和 batch/ubatch/parallel，再进入 root 权限的执行阶段。
+

@@ -43,9 +43,24 @@ result = select_candidates(
 
 ## Next integration boundary
 
-The next serving integration should pass a workload bucket's frozen summary to
-this selector and record `mode`, objective names, Pareto members, selected
-preference, and the selected strategy in the run manifest. It should then apply
-the selected static/phase/admission strategy through the existing hardware and
-restore boundaries. No runner should reimplement SLO filtering locally.
+The plan-only serving adapter now provides that boundary:
+
+```bash
+python3 scripts/active/plan_thor_multiobjective_serving_v1.py \
+  --summary data/protocol_v2/<stage1b-run>/summary.json \
+  --output /tmp/thor-policy-plan \
+  --mode hard --preference power_first --slo all
+```
+
+It groups rows by workload profile and SLO profile, applies the shared selector,
+and maps the selected strategy back to the exact strategy, hardware point and
+parallel/batch/ubatch tuple in the serving manifest. The JSON artifact includes
+the full Pareto set and provenance; `RESULTS.md` is a compact review table.
+Unknown strategy names and hardware references fail before a plan is emitted.
+
+This stage is intentionally plan-only: it does not write `/sys`, start
+`llama-server`, or alter an existing campaign. The future online runner should
+load and revalidate this plan immediately before applying the selected
+static/phase/admission strategy through the existing hardware and restore
+boundaries. No runner should reimplement SLO filtering locally.
 
