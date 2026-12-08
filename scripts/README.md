@@ -18,3 +18,7 @@ Thor 的跨协议收口入口为 `active/analyze_thor_unified_evidence_v1.py`。
 Thor P1 定向确认入口为 `active/run_thor_edge_confirmation_nohup.sh`，通过 `serial` 或 `bursty` 模式选择独立 protocol；它只验证既有候选，不重新扫描静态频率表。
 
 `scripts/_legacy/` 仅保留历史入口。新实验不要从 legacy 脚本复制未审计的硬件控制逻辑，应复用当前 `run_energyinfra_v2.py`、Thor protocol 和 runtime manifest 机制。
+
+Stage 1B 可选通过 `--policy-plan <policy_plan.json> --policy-slo <name>`
+执行已经离线选择的策略；该 gate 只允许 hard-SLO、且与当前 serving manifest
+完全一致的计划进入硬件 runner。
