@@ -1,0 +1,8 @@
+{
+  "schema": "energyinfra-thor-multiobjective-serving-plan-v1",
+  "description": "Plan-only adapter from frozen serving summaries to the Stage 1B strategy catalog",
+  "serving_config": "configs/experiments/thor_joint_serving_stage1b_v2.json",
+  "policy_config": "configs/experiments/thor_multiobjective_policy_v1.json",
+  "default_mode": "hard",
+  "default_preference": "power_first"
+}

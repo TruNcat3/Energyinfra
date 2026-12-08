@@ -38,6 +38,8 @@ class MultiObjectiveSelectorTests(unittest.TestCase):
         result = select_candidates(self.rows, mode="hard", slo=slo)
         self.assertEqual({row["strategy"] for row in result.eligible}, {"balanced", "fast"})
         self.assertNotIn("failed", {row["strategy"] for row in result.pareto})
+        self.assertTrue(all(row["hard_slo_feasible"] for row in result.pareto))
+        self.assertTrue(all(row["multiobjective_pareto"] for row in result.pareto))
         self.assertIsNotNone(result.selected)
 
     def test_soft_view_retains_complete_slo_violation_tradeoff(self):
