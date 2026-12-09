@@ -9,6 +9,7 @@
 - `compare_*`、`explore_*`：结果比较和探索性分析；
 - `select_*_policy_v1.py`：从冻结 summary 离线应用统一 hard/soft SLO 和用户偏好策略；
 - `plan_*_serving_v1.py`：把冻结 serving summary 转成按 workload/SLO 的 plan-only 策略计划，校验策略目录和硬件映射，但不触碰硬件；
+- `analyze_*_policy_sensitivity_v1.py`：对同一冻结 summary 枚举 hard/soft SLO 和用户偏好，生成策略敏感性矩阵；
 - `setup_*`、`verify_*`：环境和运行时检查。
 
 每个新实验至少提供一个配置、prepare/protocol freeze 入口、带日志和 PID 的 run wrapper、report/analyze 入口以及一份 `docs/experiments/` 协议说明。硬件实验脚本必须具备恢复路径；分析脚本必须默认不修改硬件频率。
