@@ -17,3 +17,7 @@
 策略目录和多目标偏好，不包含硬件写入。计划生成后，实际 runner 仍需重新校验
 策略名、硬件点和 batch/ubatch/parallel，再进入 root 权限的执行阶段。
 
+`thor_policy_confirmation_saturation_v1.json` 是 saturation-only 的三重复确认
+配置，用于在 `interactive` SLO 下验证选中的 serving 策略；它避免 full preset
+中其他负载没有 hard-SLO 候选而阻塞策略 gate。
+
