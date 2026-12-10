@@ -75,3 +75,16 @@ is unchanged. With it, a missing hard-SLO decision or any strategy/hardware/
 runtime mapping drift aborts before hardware application and server startup.
 No runner should reimplement SLO filtering locally.
 
+Before a new serving run, preference/SLO sensitivity can be inspected without
+touching hardware:
+
+```bash
+python3 scripts/active/analyze_thor_policy_sensitivity_v1.py \
+  --summary data/protocol_v2/<stage1b-run>/summary.json \
+  --output /tmp/thor-policy-sensitivity
+```
+
+This matrix is useful for deciding whether the next measurement should be
+power-first, energy-first or latency-first. It does not replace a matched
+serving confirmation on the selected point.
+
