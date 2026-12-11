@@ -55,7 +55,8 @@ python3 scripts/active/plan_thor_multiobjective_serving_v1.py \
 It groups rows by workload profile and SLO profile, applies the shared selector,
 and maps the selected strategy back to the exact strategy, hardware point and
 parallel/batch/ubatch tuple in the serving manifest. The JSON artifact includes
-the full Pareto set and provenance; `RESULTS.md` is a compact review table.
+the full Pareto set, source-summary hash and frozen-trace provenance;
+`RESULTS.md` is a compact review table.
 Unknown strategy names and hardware references fail before a plan is emitted.
 
 This stage is intentionally plan-only: it does not write `/sys`, start
@@ -73,7 +74,10 @@ sudo -E bash scripts/active/run_thor_joint_serving_stage1b_nohup.sh \
 The gate is opt-in; without `--policy-plan` the historical all-strategy sweep
 is unchanged. With it, a missing hard-SLO decision or any strategy/hardware/
 runtime mapping drift aborts before hardware application and server startup.
-No runner should reimplement SLO filtering locally.
+The runner also rejects a plan whose source trace hashes do not match the
+current frozen protocol, so a policy learned from another seed or preset cannot
+silently be treated as a confirmation. No runner should reimplement SLO
+filtering locally.
 
 Before a new serving run, preference/SLO sensitivity can be inspected without
 touching hardware:

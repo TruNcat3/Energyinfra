@@ -42,6 +42,7 @@ def row(strategy: str, power: float, energy: float, ttft: float, tpot: float) ->
         "energy_per_completed_token_j": energy,
         "ttft_p95_ms": ttft,
         "tpot_p95_ms": tpot,
+        "trace_hashes": ["trace-edge-0"],
         "slo": {"edge": {"attainment": 1.0}},
     }
 
@@ -88,7 +89,11 @@ class ServingPolicyPlanTests(unittest.TestCase):
             preference_name="power_first",
         )
         selected = validate_plan_for_serving(
-            plan, SERVING, profiles=["edge_light"], slo_name="edge"
+            plan,
+            SERVING,
+            profiles=["edge_light"],
+            slo_name="edge",
+            current_trace_hashes={"edge_light": ["trace-edge-0"]},
         )
         self.assertEqual(selected["edge_light"]["name"], "energyinfra_balanced")
 
@@ -102,7 +107,30 @@ class ServingPolicyPlanTests(unittest.TestCase):
         )
         plan["decisions"][0]["selected"]["runner"]["batch"] = 1
         with self.assertRaises(ServingPlanError):
-            validate_plan_for_serving(plan, SERVING, profiles=["edge_light"], slo_name="edge")
+            validate_plan_for_serving(
+                plan,
+                SERVING,
+                profiles=["edge_light"],
+                slo_name="edge",
+                current_trace_hashes={"edge_light": ["trace-edge-0"]},
+            )
+
+    def test_online_validation_rejects_trace_provenance_drift(self):
+        plan = build_serving_plan(
+            [row("native_dynamic_serial", 50, 5, 500, 50)],
+            SERVING,
+            POLICY,
+            mode="hard",
+            preference_name="power_first",
+        )
+        with self.assertRaises(ServingPlanError):
+            validate_plan_for_serving(
+                plan,
+                SERVING,
+                profiles=["edge_light"],
+                slo_name="edge",
+                current_trace_hashes={"edge_light": ["different-trace"]},
+            )
 
 
 if __name__ == "__main__":

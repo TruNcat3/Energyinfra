@@ -665,6 +665,10 @@ def execute(
             experiment,
             profiles=sorted({str(trace["profile"]) for trace in traces}),
             slo_name=policy_slo,
+            current_trace_hashes={
+                profile: sorted({object_hash(trace) for trace in traces if trace["profile"] == profile})
+                for profile in {str(trace["profile"]) for trace in traces}
+            },
         )
         atomic(
             run_dir / "policy_plan_used.json",
@@ -834,6 +838,7 @@ def aggregate(experiment: dict[str, Any], preset: str, run_dir: Path) -> list[di
                 "repeats": len(values),
                 "complete_repeats": set(by_repeat) == set(range(repeats)),
                 "comparable_fixed_work": len(values) == repeats and all(value["comparable_fixed_work"] for value in values),
+                "trace_hashes": sorted({str(value["trace_sha256"]) for value in values}),
                 "offered": sum(int(value["offered"]) for value in values),
                 "completed_exact": sum(int(value["completed_exact"]) for value in values),
                 "offered_output_tokens": sum(int(value["offered_output_tokens"]) for value in values),
