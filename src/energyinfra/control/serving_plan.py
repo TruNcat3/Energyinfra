@@ -57,6 +57,19 @@ def _summary_rows(raw: Any) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _source_trace_hashes(rows: list[Mapping[str, Any]]) -> dict[str, list[str]]:
+    values: dict[str, set[str]] = {}
+    for row in rows:
+        profile = str(row.get("profile", "default"))
+        hashes = row.get("trace_hashes", [])
+        if isinstance(hashes, str):
+            hashes = [hashes]
+        if not isinstance(hashes, list):
+            continue
+        values.setdefault(profile, set()).update(str(value) for value in hashes)
+    return {profile: sorted(hashes) for profile, hashes in sorted(values.items()) if hashes}
+
+
 def _catalog(serving_config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     strategies = serving_config.get("strategies")
     if not isinstance(strategies, list) or not strategies:
@@ -202,6 +215,7 @@ def build_serving_plan(
         "slo_selection": slo_name,
         "strategy_catalog": sorted(catalog),
         "profiles": profiles,
+        "source_trace_hashes": _source_trace_hashes(rows),
         "decisions": decisions,
         "hardware_mutation": False,
         "execution_status": "plan_only",
@@ -214,6 +228,7 @@ def validate_plan_for_serving(
     *,
     profiles: list[str],
     slo_name: str,
+    current_trace_hashes: Mapping[str, Any],
 ) -> dict[str, dict[str, Any]]:
     """Validate a hard plan and return the runner strategy for each profile.
 
@@ -230,11 +245,20 @@ def validate_plan_for_serving(
         raise ServingPlanError("policy plan has an invalid execution-safety marker")
     catalog = _catalog(serving_config)
     hardware_points = serving_config.get("hardware_points", {})
+    source_trace_hashes = plan.get("source_trace_hashes")
+    if not isinstance(source_trace_hashes, Mapping) or not source_trace_hashes:
+        raise ServingPlanError("policy plan has no frozen trace provenance")
     decisions = plan.get("decisions")
     if not isinstance(decisions, list):
         raise ServingPlanError("policy plan has no decisions")
     result: dict[str, dict[str, Any]] = {}
     for profile in profiles:
+        expected_hashes = {str(value) for value in source_trace_hashes.get(profile, [])}
+        actual_hashes = {str(value) for value in current_trace_hashes.get(profile, [])}
+        if not expected_hashes or expected_hashes != actual_hashes:
+            raise ServingPlanError(
+                f"policy plan trace provenance mismatch for {profile}; regenerate from this frozen trace"
+            )
         matches = [
             decision for decision in decisions
             if decision.get("profile") == profile and decision.get("slo", {}).get("name") == slo_name
