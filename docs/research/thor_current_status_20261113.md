@@ -1,8 +1,8 @@
 # Thor 当前研究状态与多目标结果总览
 
-更新时间：2026-12-05
+更新时间：2026-12-15
 
-本文是 Thor 平台截至 2026-12-05 的当前状态入口。较早的
+本文是 Thor 平台截至 2026-12-15 的当前状态入口。较早的
 [`thor_current_status_20261015.md`](thor_current_status_20261015.md) 保留为历史快照；本文只引用已经完成 full protocol、恢复硬件并生成结果摘要的实验。
 
 ## 一句话结论
@@ -10,6 +10,8 @@
 Thor 上已经观察到一个可重复、但场景受限的多目标收益：对长 prompt、长 decode 的低并发 mixed 边端请求，采用“高资源 prefill → GPU 1116 MHz / EMC 3200 MHz decode”的 phase-aware 策略，在两个独立随机权重 seed 的交错复验中都降低了固定工作量能量和峰值功率。两 seed 的点估计范围约为 `-1.76%-- -2.50%` 能量、`-15.0%-- -16.5%` 峰值功率，并在探索性 `TTFT <= 3.5 s, TPOT <= 100 ms` 下通过 40/80 秒 trace。该结论仍限于同一 20B dense Qwen2.5 架构、Q4_K_M、随机权重和串行低并发 serving。
 
 这不是一个对所有负载都成立的固定最优点。短 decode、严格 `TTFT <= 2 s`、高突发并发和不同模型规模下，收益可能消失、转移到另一个 Pareto 点，或者直接没有可行解。新增的 20B 并发 singleton-phase admission 实验还表明：在全局频率控制硬件上，显式 admission 可以安全实现单例 prefill/decode 分相，但高负载下的低功率可能来自拒绝请求，必须同时看需求侧 SLO 和每完成 token 能量。当前最可靠的研究结论是“按 workload、模型、容量和 SLO 搜索 Pareto 前沿”，而不是“Thor 应固定在某个频率”。
+
+2026-12-14 完成的 20B 饱和策略确认进一步测量了 32 output tokens/s 下的容量边界。13 种策略、3 次重复均完成固定工作量，测量完整性和硬件恢复通过，但在 `500/30`、`1000/50` 和 `2000/100 ms` 三组 SLO 下都没有达到 95% 需求侧门槛。放宽 SLO 下最高达标率为 23.3%。`memory_aware` 将固定窗口平均功率降低约 15%，而 `joint_balanced` 将 J/token 降低约 46.9%，两者分别牺牲服务时长或延迟，说明该压力点更适合做容量和软 Pareto 诊断。完整结果见 [`thor_policy_confirmation_saturation_20261214.md`](thor_policy_confirmation_saturation_20261214.md)。
 
 ## 研究范围和可比性
 
