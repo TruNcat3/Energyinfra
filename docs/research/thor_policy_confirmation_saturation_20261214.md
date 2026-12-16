@@ -79,13 +79,13 @@
 
 ## 下一步实验
 
-对应的容量扫描配置已准备为 [`thor_slo_capacity_frontier_saturation_v1.json`](../../configs/experiments/thor_slo_capacity_frontier_saturation_v1.json)，它复用原有 capacity-frontier 流程和最新饱和 workload。执行顺序如下：
+对应的容量扫描配置已准备为 [`thor_slo_capacity_frontier_saturation_v2.json`](../../configs/experiments/thor_slo_capacity_frontier_saturation_v2.json)，它复用原有 capacity-frontier 流程和最新饱和 workload。v1 pilot 曾因派生配置遗漏 `trace_generation` 而使用了随机 60 秒 trace，已保留作故障记录并从当前容量结论中排除。执行顺序如下：
 
 ```bash
 cd /home/wt/energyinfra/Energyinfra-main
-bash scripts/active/run_thor_slo_capacity_frontier_saturation_nohup.sh prepare pilot
-sudo -E bash scripts/active/run_thor_slo_capacity_frontier_saturation_nohup.sh run pilot
-bash scripts/active/run_thor_slo_capacity_frontier_saturation_nohup.sh report pilot
+bash scripts/active/run_thor_slo_capacity_frontier_saturation_v2_nohup.sh prepare pilot
+sudo -E bash scripts/active/run_thor_slo_capacity_frontier_saturation_v2_nohup.sh run pilot
+bash scripts/active/run_thor_slo_capacity_frontier_saturation_v2_nohup.sh report pilot
 ```
 
 pilot 结束后，根据 `CAPACITY.md` 再执行 `refine` 和 `confirm`。准备阶段已经在本地验证，生成 6 个速率 trace 和 14 个候选策略。
