@@ -348,7 +348,8 @@ def build_experiment(frontier_path: Path, phase: str) -> tuple[dict[str, Any], P
         key: base[key]
         for key in (
             "joint_resource_config", "hardware_config", "resource_screen_summary", "runtime",
-            "server", "workload_mix", "slo_profiles", "required_attainment", "related_work",
+            "server", "workload_mix", "trace_generation", "slo_profiles",
+            "required_attainment", "related_work",
         )
     }
     hardware_points = {
