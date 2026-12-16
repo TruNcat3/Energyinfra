@@ -412,28 +412,44 @@ class Server:
             "--skip-chat-parsing",
         ]
         log.parent.mkdir(parents=True, exist_ok=True)
-        self.handle = log.open("w")
-        self.proc = subprocess.Popen(
-            self.command,
-            cwd=ROOT,
-            stdout=self.handle,
-            stderr=subprocess.STDOUT,
-            text=True,
-            start_new_session=True,
-        )
-        deadline = time.monotonic() + float(settings["startup_timeout_s"])
-        while time.monotonic() < deadline:
-            if self.proc.poll() is not None:
-                self.close()
-                raise RuntimeError(f"llama-server exited during startup; see {log}")
-            try:
-                if post_json(self.url + "/health", None, 1).get("status") == "ok":
-                    return
-            except (OSError, ValueError, urllib.error.URLError):
-                pass
-            time.sleep(0.2)
-        self.close()
-        raise RuntimeError(f"llama-server startup timed out; see {log}")
+        self.handle = None
+        self.proc = None
+        attempts = max(1, int(settings.get("startup_attempts", 2)))
+        timeout_s = float(settings["startup_timeout_s"])
+        failure = "unknown startup failure"
+        for attempt in range(1, attempts + 1):
+            if attempt > 1:
+                time.sleep(float(settings.get("startup_retry_delay_s", 2.0)))
+            mode = "w" if attempt == 1 else "a"
+            self.handle = log.open(mode)
+            self.handle.write(
+                f"\n[energyinfra] startup attempt {attempt}/{attempts}, "
+                f"timeout_s={timeout_s}\n"
+            )
+            self.handle.flush()
+            self.proc = subprocess.Popen(
+                self.command,
+                cwd=ROOT,
+                stdout=self.handle,
+                stderr=subprocess.STDOUT,
+                text=True,
+                start_new_session=True,
+            )
+            deadline = time.monotonic() + timeout_s
+            while time.monotonic() < deadline:
+                if self.proc.poll() is not None:
+                    failure = f"llama-server exited during startup on attempt {attempt}"
+                    break
+                try:
+                    if post_json(self.url + "/health", None, 1).get("status") == "ok":
+                        return
+                except (OSError, ValueError, urllib.error.URLError):
+                    pass
+                time.sleep(0.2)
+            else:
+                failure = f"llama-server startup timed out on attempt {attempt}"
+            self.close()
+        raise RuntimeError(f"{failure}; see {log}")
 
     def warmup(self) -> None:
         response = post_json(
