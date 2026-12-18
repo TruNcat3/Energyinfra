@@ -108,6 +108,8 @@ pilot 结束后，根据 `CAPACITY.md` 再执行 `refine` 和 `confirm`。准备
 
 建议优先使用 1000/50 和 2000/100 两组 SLO，先确定可行容量边界，再在边界附近细化 p2、batch、ubatch、并行度和 phase-aware 策略。32 tps 继续作为饱和压力点保留，用于分析 overload 行为，不作为部署候选。
 
+10 tps 的三次重复 confirm 已完成。`joint_static_c3` P2 的 `2000/100 ms` 需求侧达标率为 90%，其余候选也没有达到 95%，因此 10 tps 仍不能作为 hard-SLO 部署点。为定位低负载起点，v3 扩展扫描 4、6、8、10、12 tps，配置见 [`thor_slo_capacity_frontier_saturation_v3.json`](../../configs/experiments/thor_slo_capacity_frontier_saturation_v3.json)。
+
 ## 证据边界
 
 本实验使用随机权重模型，结论针对系统资源和运行时机制。它不能推出模型质量、专家路由、真实业务准确率或真实电池续航。当前 sensitivity analyzer 的默认配置曾与本实验的 13 策略配置不一致，已通过显式加载确认配置生成 `sensitivity_v3/sensitivity.json`。后续应将配置路径作为分析器的正式参数，避免不同实验之间误用默认策略集合。
