@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -39,13 +40,15 @@ def load(path):
     return config
 
 
-def atomic_copy(source, destination):
+def atomic_copy(source, destination, expected_hash):
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{destination.name}.", dir=destination.parent)
     os.close(fd)
     temporary = Path(temporary)
     try:
         shutil.copy2(source, temporary)
+        if sha256(temporary) != expected_hash:
+            raise RuntimeError(f"copy checksum mismatch: {destination}")
         os.replace(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
@@ -85,10 +88,7 @@ def archive(config, model_id):
     if destination.is_file() and destination.stat().st_size == source.stat().st_size and sha256(destination) == source_hash:
         print(json.dumps({"id": model_id, "status": "already_verified", "sha256": source_hash}))
         return
-    atomic_copy(source, destination)
-    archive_hash = sha256(destination)
-    if archive_hash != source_hash:
-        raise RuntimeError(f"archive checksum mismatch: {destination}")
+    atomic_copy(source, destination, source_hash)
     print(json.dumps({"id": model_id, "status": "archived", "source": str(source), "destination": str(destination), "sha256": source_hash}))
 
 
@@ -105,17 +105,55 @@ def write_manifest(config):
     print(json.dumps({"manifest": str(config["manifest"]), "entries": len(rows)}))
 
 
+def archive_checksum(config, model_id, source):
+    """Use the archive manifest to avoid a second full read across the network."""
+    manifest = config["manifest"]
+    if manifest.is_file():
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if data.get("schema") != "energyinfra-model-archive-manifest-v1":
+            raise RuntimeError(f"unsupported archive manifest: {manifest}")
+        matches = [row for row in data["entries"] if row["id"] == model_id]
+        if matches:
+            row = matches[0]
+            if (len(matches) != 1 or Path(row["archive"]) != source
+                    or row["bytes"] != source.stat().st_size):
+                raise RuntimeError(f"archive manifest mismatch for {model_id}: {manifest}")
+            return row["sha256"]
+    return sha256(source)
+
+
+def check_stage_directory(directory):
+    # A regular file can still live on a network mount via a parent directory.
+    fs = subprocess.check_output(
+        ["findmnt", "-n", "-o", "FSTYPE", "-T", str(directory)], text=True
+    ).strip()
+    if fs in {"nfs", "nfs4", "cifs", "smb3", "fuse.sshfs"}:
+        raise RuntimeError(f"staging directory is on {fs}, choose local storage: {directory}")
+
+
+def check_staged_model(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(
+            f"Expected a staged regular model file at {path}. Run as the experiment user: "
+            f".venv-thor/bin/python scripts/active/thor_model_storage_v1.py stage --model {path.parent.name}"
+        )
+    check_stage_directory(path.parent)
+
+
 def stage(config, model_id):
     item = entry(config, model_id)
     source = item["archive_path"]
     if not source.is_file():
         raise SystemExit(f"archived model is missing: {source}")
     destination = config["stage_root"] / model_id / source.name
-    source_hash = sha256(source)
-    if not destination.is_file() or destination.stat().st_size != source.stat().st_size or sha256(destination) != source_hash:
-        atomic_copy(source, destination)
-    if sha256(destination) != source_hash:
-        raise RuntimeError(f"stage checksum mismatch: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    check_stage_directory(destination.parent)
+    source_hash = archive_checksum(config, model_id, source)
+    # is_file() follows symlinks and would otherwise accept the NAS archive itself.
+    if (destination.is_symlink() or not destination.is_file()
+            or destination.stat().st_size != source.stat().st_size
+            or sha256(destination) != source_hash):
+        atomic_copy(source, destination, source_hash)
     print(json.dumps({"id": model_id, "status": "staged", "path": str(destination), "sha256": source_hash}))
 
 
