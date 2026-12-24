@@ -27,7 +27,7 @@ SLO 过滤 + 多目标 Pareto 分析
 在线 cap / phase / thermal feedback 控制
 ```
 
-当前主平台是 Thor，运行时为隔离构建的 llama.cpp。当前主证据使用两个随机权重 seed 的 Qwen2.5 20B Q4_K_M，并完成了 14B 跨模型和同源 7B Q4/Q5/Q8 跨精度验证；随机权重只用于控制变量和系统性能实验，不用于模型质量结论。长 prompt/长 decode 负载存在候选 phase-aware Pareto 点，但它依赖模型、精度、trace、负载率和 SLO，不能视为固定全局最优。最新 32 output tokens/s 饱和确认显示，13 种策略均完成固定工作量，但没有策略达到 95% 的硬 SLO，说明当前压力点属于容量边界。20B 上能效和削峰方向跨 seed 稳定，14B 上削峰方向跨模型稳定；三精度结果表明量化主导绝对能量差异，硬件控制再提供约 1%--2% 的 workload-dependent 二阶段收益。首个真正共享全局硬件的 concurrent singleton-phase admission、capacity/batch 联合搜索和 12-repeat p2/SLO 边界确认均已完成。下一步优先扫描 offered rate，确定 Thor 的 SLO 容量前沿，再转向真实权重/runtime、真实 workload composition 和模型/精度交叉验证。
+当前主平台是 Thor，运行时为隔离构建的 llama.cpp。当前主证据使用两个随机权重 seed 的 Qwen2.5 20B Q4_K_M，并完成了 14B 跨模型和同源 7B Q4/Q5/Q8 跨精度验证；随机权重只用于控制变量和系统性能实验，不用于模型质量结论。长 prompt/长 decode 负载存在候选 phase-aware Pareto 点，但它依赖模型、精度、trace、负载率和 SLO，不能视为固定全局最优。最新的 20B offered-rate confirm 覆盖 3、10、11 output token/s、8 个策略和 3 次重复，共 72 个 full trial。`2000/100 ms` 下只有 3 token/s 的 joint c3 P2 达到 95% 硬 SLO，相对 native dynamic 约降低 2.7% 功率和 2.7% J/token；10/11 token/s 的功率和 J/token 下降约 8%--13%，但需求侧达标率只有 80%--86.7%，属于软 Pareto。严格 `500/30` 和 `1000/50` 没有可行点。20B 上能效和削峰方向跨 seed 稳定，14B 上削峰方向跨模型稳定；三精度结果表明量化主导绝对能量差异，硬件控制再提供约 1%--2% 的 workload-dependent 二阶段收益。下一步转向真实权重/runtime、真实 workload composition 和模型/精度交叉验证。
 
 ## 当前 Thor 证据
 
@@ -47,6 +47,8 @@ SLO 过滤 + 多目标 Pareto 分析
 
 最新的 20B 饱和负载策略确认见 [Thor 20B 饱和负载策略确认](docs/research/thor_policy_confirmation_saturation_20261214.md)。该实验覆盖 13 种策略和 3 次重复，结果显示功率、每 token 能耗和延迟偏好形成明显权衡，但在 32 output tokens/s 下尚无满足硬 SLO 的部署点。
 
+最新的 offered-rate 容量前沿确认见 [Thor 20B SLO 容量前沿与联合策略确认](docs/research/thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)。该实验覆盖 3、10、11 output token/s，共 72 个 full trial，确认当前 `2000/100 ms` 需求侧容量为 3 output token/s。
+
 低并发突发场景中，目前最接近严格可行的是 `edge_c3_p2 @ rate_012`：TPOT 100 ms 下总体达标率约 90%，三次重复为 `[100%, 80%, 80%]`，平均功率约 40.5 W，TPOT P95 约 30.9 ms。它是候选点，不应标记为已经满足 95% SLO。
 
 ## 文档入口
@@ -65,6 +67,7 @@ SLO 过滤 + 多目标 Pareto 分析
 - [20B p2 batch 12-repeat 交错确认](docs/experiments/thor_20b_p2_batch_interleaved_confirmation_v2.md)
 - [20B workload × SLO 矩阵](docs/experiments/thor_20b_workload_slo_matrix_v1.md)
 - [20B 饱和负载策略确认](docs/research/thor_policy_confirmation_saturation_20261214.md)
+- [20B SLO 容量前沿与联合策略确认](docs/research/thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)
 - [Phase/control 路径分离实验](docs/experiments/thor_phase_control_path_v1.md)
 - [代码与实验重构计划](docs/architecture/refactor_plan_20261205.md)
 - [统一多目标策略选择](docs/architecture/multi_objective_policy_v1.md)

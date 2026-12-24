@@ -1,8 +1,8 @@
 # Thor 当前研究状态与多目标结果总览
 
-更新时间：2026-12-15
+更新时间：2026-12-24
 
-本文是 Thor 平台截至 2026-12-15 的当前状态入口。较早的
+本文是 Thor 平台截至 2026-12-24 的当前状态入口。较早的
 [`thor_current_status_20261015.md`](thor_current_status_20261015.md) 保留为历史快照；本文只引用已经完成 full protocol、恢复硬件并生成结果摘要的实验。
 
 ## 一句话结论
@@ -12,6 +12,8 @@ Thor 上已经观察到一个可重复、但场景受限的多目标收益：对
 这不是一个对所有负载都成立的固定最优点。短 decode、严格 `TTFT <= 2 s`、高突发并发和不同模型规模下，收益可能消失、转移到另一个 Pareto 点，或者直接没有可行解。新增的 20B 并发 singleton-phase admission 实验还表明：在全局频率控制硬件上，显式 admission 可以安全实现单例 prefill/decode 分相，但高负载下的低功率可能来自拒绝请求，必须同时看需求侧 SLO 和每完成 token 能量。当前最可靠的研究结论是“按 workload、模型、容量和 SLO 搜索 Pareto 前沿”，而不是“Thor 应固定在某个频率”。
 
 2026-12-14 完成的 20B 饱和策略确认进一步测量了 32 output tokens/s 下的容量边界。13 种策略、3 次重复均完成固定工作量，测量完整性和硬件恢复通过，但在 `500/30`、`1000/50` 和 `2000/100 ms` 三组 SLO 下都没有达到 95% 需求侧门槛。放宽 SLO 下最高达标率为 23.3%。`memory_aware` 将固定窗口平均功率降低约 15%，而 `joint_balanced` 将 J/token 降低约 46.9%，两者分别牺牲服务时长或延迟，说明该压力点更适合做容量和软 Pareto 诊断。完整结果见 [`thor_policy_confirmation_saturation_20261214.md`](thor_policy_confirmation_saturation_20261214.md)。
+
+2026-12-24 完成的 v3 offered-rate capacity frontier confirm 覆盖 3、10、11 output token/s，8 个策略和 3 次重复，共 72 个 full trial。所有请求均精确完成固定输出长度，正式 telemetry 最大间隔为 0.265 秒，硬件恢复成功。`2000/100 ms` 下只有 3 token/s 的 `joint_static_c3` P2 达到 95% 需求侧 SLO，相对 native dynamic 约降低 2.71% 平均功率和 2.73% J/token。10 和 11 token/s 的联合策略约降低 8.4%--9.1% 功率和 10.0%--12.8% J/token，但达标率只有 80.0%--86.7%，属于软 Pareto。严格 `500/30` 和 `1000/50` SLO 在所有确认 rate 下均无可行点。完整结果见 [`thor_slo_capacity_frontier_saturation_v3_findings_20261224.md`](thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)。
 
 ## 研究范围和可比性
 
@@ -270,4 +272,5 @@ cat data/protocol_v2/thor_20b_phase_switch_thinktime_v1/full/RESULTS.md
 - 14B external validation：[RESULTS.md](../../data/protocol_v2/thor_14b_phase_switch_external_v1/full/RESULTS.md)
 - 20B phase attribution and local grid：[实验记录](../experiments/thor_20b_phase_switch_next_v1.md)
 - 20B model-scale pilot：[模型规模结论](thor_model_scale_v3_findings.md)
+- 20B offered-rate capacity frontier confirm：[容量前沿结论](thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)
 - Thor reproduction：[复现实验指南](../operations/thor_reproduction.md)
