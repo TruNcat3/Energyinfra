@@ -50,9 +50,8 @@ sudo kill -TERM <pid>
 |---|---|---|
 | `PermissionError` | 结果目录由 root 创建 | 修复目标目录 owner，或使用新的用户可写 run-dir |
 | `fixed-work integrity gate failed` | stream 事件或 stop frame 不完整 | 不纳入结果，检查 runtime/server 日志 |
-| `Telemetry sample gap exceeds protocol limit` | tegrastats 采样间断 | 检查后台进程、采样间隔和负载；不要静默删除该 trial |
+| `Telemetry sample gap exceeds protocol limit` | tegrastats 采样间断，可能由系统或 GPU profiler 暂停造成 | 检查 `ncu`、Nsight Compute、`TreeLauncher` 和其他 GPU profiling 进程。结束后只续跑没有结果文件的任务，不要把失败 trial 纳入汇总 |
 | `llama-server startup timed out` | 服务未在期限内就绪 | 检查对应的 `server_logs/`。如果停在 `loading model`，先核对模型路径和所在文件系统 |
-| `Telemetry sample gap exceeds protocol limit` | 遥测进程被系统或 GPU profiler 暂停 | 检查 `ncu`、Nsight Compute、`TreeLauncher` 和其他 GPU profiling 进程。结束后只续跑没有结果文件的任务，不要把失败 trial 纳入汇总 |
 | `KeyError` in report | config 与 runner schema 不一致 | 创建新 protocol 目录并补齐配置字段 |
 | `lock failed` on EMC | 当前 Thor EMC 接口不接受目标值 | 使用已验证的 EMC 候选，记录 actual/configured 值 |
 
