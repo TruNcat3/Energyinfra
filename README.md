@@ -68,6 +68,7 @@ SLO 过滤 + 多目标 Pareto 分析
 - [20B workload × SLO 矩阵](docs/experiments/thor_20b_workload_slo_matrix_v1.md)
 - [20B 饱和负载策略确认](docs/research/thor_policy_confirmation_saturation_20261214.md)
 - [20B SLO 容量前沿与联合策略确认](docs/research/thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)
+- [20B 容量 trace 对齐实验](docs/research/thor_capacity_trace_reconciliation_v2.md)
 - [Phase/control 路径分离实验](docs/experiments/thor_phase_control_path_v1.md)
 - [代码与实验重构计划](docs/architecture/refactor_plan_20261205.md)
 - [统一多目标策略选择](docs/architecture/multi_objective_policy_v1.md)

@@ -15,6 +15,8 @@ Thor 上已经观察到一个可重复、但场景受限的多目标收益：对
 
 2026-12-24 完成的 v3 offered-rate capacity frontier confirm 覆盖 3、10、11 output token/s，8 个策略和 3 次重复，共 72 个 full trial。所有请求均精确完成固定输出长度，正式 telemetry 最大间隔为 0.265 秒，硬件恢复成功。`2000/100 ms` 下只有 3 token/s 的 `joint_static_c3` P2 达到 95% 需求侧 SLO，相对 native dynamic 约降低 2.71% 平均功率和 2.73% J/token。10 和 11 token/s 的联合策略约降低 8.4%--9.1% 功率和 10.0%--12.8% J/token，但达标率只有 80.0%--86.7%，属于软 Pareto。严格 `500/30` 和 `1000/50` SLO 在所有确认 rate 下均无可行点。完整结果见 [`thor_slo_capacity_frontier_saturation_v3_findings_20261224.md`](thor_slo_capacity_frontier_saturation_v3_findings_20261224.md)。
 
+2026-12-24 新增容量 trace 对齐实验，用于解释旧的 6 请求容量实验与 v3 coupled trace 的 rate 差异。该实验固定同一模型、runtime、硬件策略和 SLO，对比旧 trace、同总 output token 的 10 请求长短 trace，以及同到达时序的 10 请求异构 trace。它是解释性实验，不能替代容量 confirm。完整方案见 [`thor_capacity_trace_reconciliation_v2.md`](thor_capacity_trace_reconciliation_v2.md)。
+
 ## 研究范围和可比性
 
 | 项目 | 当前口径 |

@@ -1,0 +1,911 @@
+{
+  "schema": "energyinfra-thor-capacity-trace-reconciliation-v2",
+  "seed": 20261224,
+  "report_title": "Thor 20B capacity trace reconciliation v2",
+  "hardware_config": "configs/experiments/thor_protocol_v2.json",
+  "runtime": {
+    "server_binary": "build/llama.cpp-4df29be4f4c3-thor-stage1b-content-only-fast-v2/bin/llama-server",
+    "manifest": "data/protocol_v2/thor_joint_serving_stage1b_runtime_v1/runtime_manifest.json",
+    "base_commit": "4df29be4f4c3673f428170fda944a5b19f743bb8",
+    "host": "127.0.0.1",
+    "port": 18256,
+    "threads": 4,
+    "per_slot_context_tokens": 4096,
+    "startup_timeout_s": 180,
+    "request_timeout_s": 1200,
+    "launch_lead_s": 1.0,
+    "settle_s": 2.0,
+    "cooldown_s": 1.0,
+    "required_stop_type": "limit",
+    "minimum_stream_event_coverage": 0.98,
+    "suppressed_token_ids": [
+      0
+    ]
+  },
+  "model": "models/staged/qwen25_20b_q4/Qwen2.5-20B-random-v152064-Q4_K_M.gguf",
+  "hardware_points": {
+    "native_dynamic": {
+      "mode": "dynamic"
+    },
+    "balanced_cap": {
+      "mode": "cap",
+      "gpu_hz": 1359000000,
+      "emc_hz": 3200000000,
+      "cpu_khz": 1458000
+    },
+    "high_prefill": {
+      "mode": "cap",
+      "gpu_hz": 1575000000,
+      "emc_hz": 4266000000,
+      "cpu_khz": 1458000
+    },
+    "decode_cap": {
+      "mode": "cap",
+      "gpu_hz": 1116000000,
+      "emc_hz": 3200000000,
+      "cpu_khz": 1458000
+    },
+    "joint_static_c3_g1575_e4266_f972000": {
+      "mode": "cap",
+      "gpu_hz": 1575000000,
+      "emc_hz": 4266000000,
+      "cpu_khz": 1458000,
+      "cpu_floor_khz": 972000
+    }
+  },
+  "strategies": [
+    {
+      "name": "native_p4_b512_u256",
+      "label": "Native dynamic, p4/b512/u256",
+      "parallel": 4,
+      "batch": 512,
+      "ubatch": 256,
+      "mode": "static",
+      "hardware": "native_dynamic",
+      "admission": {
+        "mode": "all"
+      }
+    },
+    {
+      "name": "balanced_p2_b256_u256",
+      "label": "Balanced cap, p2/b256/u256",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "mode": "static",
+      "hardware": "balanced_cap",
+      "admission": {
+        "mode": "all"
+      }
+    },
+    {
+      "name": "balanced_p4_b512_u256",
+      "label": "Balanced cap, p4/b512/u256",
+      "parallel": 4,
+      "batch": 512,
+      "ubatch": 256,
+      "mode": "static",
+      "hardware": "balanced_cap",
+      "admission": {
+        "mode": "all"
+      }
+    },
+    {
+      "name": "joint_static_c3_g1575_e4266_f972000_p2",
+      "label": "Joint static c3, P2",
+      "parallel": 2,
+      "batch": 256,
+      "ubatch": 256,
+      "mode": "static",
+      "hardware": "joint_static_c3_g1575_e4266_f972000",
+      "admission": {
+        "mode": "all"
+      }
+    }
+  ],
+  "presets": {
+    "quick": {
+      "strategies": [
+        "native_p4_b512_u256",
+        "balanced_p2_b256_u256",
+        "balanced_p4_b512_u256",
+        "joint_static_c3_g1575_e4266_f972000_p2"
+      ],
+      "repeats": 1,
+      "traces": [
+        "legacy_rate_004",
+        "matched_homogeneous_10_rate_004",
+        "coupled_stratified_10_rate_004",
+        "legacy_rate_008",
+        "matched_homogeneous_10_rate_008",
+        "coupled_stratified_10_rate_008",
+        "legacy_rate_010",
+        "matched_homogeneous_10_rate_010",
+        "coupled_stratified_10_rate_010"
+      ]
+    },
+    "full": {
+      "strategies": [
+        "native_p4_b512_u256",
+        "balanced_p2_b256_u256",
+        "balanced_p4_b512_u256",
+        "joint_static_c3_g1575_e4266_f972000_p2"
+      ],
+      "repeats": 3,
+      "traces": [
+        "legacy_rate_004",
+        "matched_homogeneous_10_rate_004",
+        "coupled_stratified_10_rate_004",
+        "legacy_rate_008",
+        "matched_homogeneous_10_rate_008",
+        "coupled_stratified_10_rate_008",
+        "legacy_rate_010",
+        "matched_homogeneous_10_rate_010",
+        "coupled_stratified_10_rate_010"
+      ]
+    }
+  },
+  "traces": [
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "legacy_six_request_spread",
+      "profile": "legacy_rate_004",
+      "repeat": 0,
+      "duration_s": 320.0,
+      "target_output_tps": 4.0,
+      "offered_output_tokens": 1280,
+      "realized_offered_output_tps": 4.0,
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 0.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94005,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 53.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94006,
+          "class": "short"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 106.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94007,
+          "class": "short"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 160.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94008,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 213.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94009,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 266.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94010,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "matched_homogeneous_10",
+      "profile": "matched_homogeneous_10_rate_004",
+      "repeat": 0,
+      "duration_s": 608.0,
+      "target_output_tps": 4.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 4.0,
+      "arrival_coupling_sha256": "38f3453d78f014a2d3f455667acd4249c05ff9df00af45d77452b2efe74b140a",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 41.719232,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122404,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 99.178838,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122405,
+          "class": "long"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 106.657702,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122406,
+          "class": "long"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 159.589621,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122407,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 211.565763,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122408,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 398.796297,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122409,
+          "class": "short"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 411.131536,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122410,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 514.064699,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122411,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 534.071446,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122412,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 577.6,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122413,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "coupled_stratified_10",
+      "profile": "coupled_stratified_10_rate_004",
+      "repeat": 0,
+      "duration_s": 608.0,
+      "target_output_tps": 4.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 4.0,
+      "arrival_coupling_sha256": "38f3453d78f014a2d3f455667acd4249c05ff9df00af45d77452b2efe74b140a",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 41.719232,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122404,
+          "class": "short"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 99.178838,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122405,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 106.657702,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122406,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 159.589621,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122407,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 211.565763,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122408,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 398.796297,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122409,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 411.131536,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122410,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 514.064699,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122411,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 534.071446,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122412,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 577.6,
+          "prompt_tokens": 1024,
+          "output_tokens": 512,
+          "prompt_seed": 2026122413,
+          "class": "long"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "legacy_six_request_spread",
+      "profile": "legacy_rate_008",
+      "repeat": 0,
+      "duration_s": 160.0,
+      "target_output_tps": 8.0,
+      "offered_output_tokens": 1280,
+      "realized_offered_output_tps": 8.0,
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 0.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94009,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 26.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94010,
+          "class": "short"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 53.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94011,
+          "class": "short"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 80.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94012,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 106.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94013,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 133.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94014,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "matched_homogeneous_10",
+      "profile": "matched_homogeneous_10_rate_008",
+      "repeat": 0,
+      "duration_s": 304.0,
+      "target_output_tps": 8.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 8.0,
+      "arrival_coupling_sha256": "1188c50de0c7dc2efa803e168361bf0da60ba3168e32d2e489e1a12690df28c9",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 16.388236,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122408,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 66.616365,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122409,
+          "class": "long"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 82.261335,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122410,
+          "class": "long"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 138.361851,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122411,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 193.104225,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122412,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 229.748124,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122413,
+          "class": "short"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 241.583487,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122414,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 255.241289,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122415,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 257.205667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122416,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 288.8,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122417,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "coupled_stratified_10",
+      "profile": "coupled_stratified_10_rate_008",
+      "repeat": 0,
+      "duration_s": 304.0,
+      "target_output_tps": 8.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 8.0,
+      "arrival_coupling_sha256": "1188c50de0c7dc2efa803e168361bf0da60ba3168e32d2e489e1a12690df28c9",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 16.388236,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122408,
+          "class": "short"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 66.616365,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122409,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 82.261335,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122410,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 138.361851,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122411,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 193.104225,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122412,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 229.748124,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122413,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 241.583487,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122414,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 255.241289,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122415,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 257.205667,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122416,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 288.8,
+          "prompt_tokens": 1024,
+          "output_tokens": 512,
+          "prompt_seed": 2026122417,
+          "class": "long"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "legacy_six_request_spread",
+      "profile": "legacy_rate_010",
+      "repeat": 0,
+      "duration_s": 128.0,
+      "target_output_tps": 10.0,
+      "offered_output_tokens": 1280,
+      "realized_offered_output_tps": 10.0,
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 0.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94011,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 21.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94012,
+          "class": "short"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 42.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94013,
+          "class": "short"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 64.0,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 94014,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 85.333333,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94015,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 106.666667,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 94016,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "matched_homogeneous_10",
+      "profile": "matched_homogeneous_10_rate_010",
+      "repeat": 0,
+      "duration_s": 243.2,
+      "target_output_tps": 10.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 10.0,
+      "arrival_coupling_sha256": "902b9bba74843241328a7db4628c7381571ea6db30c2156e77a8315622b87099",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 62.047004,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122410,
+          "class": "long"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 128.920675,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122411,
+          "class": "long"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 143.327981,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122412,
+          "class": "long"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 161.793001,
+          "prompt_tokens": 512,
+          "output_tokens": 512,
+          "prompt_seed": 2026122413,
+          "class": "long"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 163.808825,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122414,
+          "class": "short"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 180.136719,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122415,
+          "class": "short"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 180.186887,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122416,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 206.111655,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122417,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 222.470262,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122418,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 231.04,
+          "prompt_tokens": 64,
+          "output_tokens": 64,
+          "prompt_seed": 2026122419,
+          "class": "short"
+        }
+      ]
+    },
+    {
+      "schema": "energyinfra-thor-trace-reconciliation-v1",
+      "trace_family": "coupled_stratified_10",
+      "profile": "coupled_stratified_10_rate_010",
+      "repeat": 0,
+      "duration_s": 243.2,
+      "target_output_tps": 10.0,
+      "offered_output_tokens": 2432,
+      "realized_offered_output_tps": 10.0,
+      "arrival_coupling_sha256": "902b9bba74843241328a7db4628c7381571ea6db30c2156e77a8315622b87099",
+      "requests": [
+        {
+          "request_id": 0,
+          "scheduled_time_s": 62.047004,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122410,
+          "class": "short"
+        },
+        {
+          "request_id": 1,
+          "scheduled_time_s": 128.920675,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122411,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 2,
+          "scheduled_time_s": 143.327981,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122412,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 3,
+          "scheduled_time_s": 161.793001,
+          "prompt_tokens": 128,
+          "output_tokens": 512,
+          "prompt_seed": 2026122413,
+          "class": "decode_heavy"
+        },
+        {
+          "request_id": 4,
+          "scheduled_time_s": 163.808825,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122414,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 5,
+          "scheduled_time_s": 180.136719,
+          "prompt_tokens": 512,
+          "output_tokens": 128,
+          "prompt_seed": 2026122415,
+          "class": "prefill_heavy"
+        },
+        {
+          "request_id": 6,
+          "scheduled_time_s": 180.186887,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122416,
+          "class": "short"
+        },
+        {
+          "request_id": 7,
+          "scheduled_time_s": 206.111655,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122417,
+          "class": "short"
+        },
+        {
+          "request_id": 8,
+          "scheduled_time_s": 222.470262,
+          "prompt_tokens": 128,
+          "output_tokens": 128,
+          "prompt_seed": 2026122418,
+          "class": "short"
+        },
+        {
+          "request_id": 9,
+          "scheduled_time_s": 231.04,
+          "prompt_tokens": 1024,
+          "output_tokens": 512,
+          "prompt_seed": 2026122419,
+          "class": "long"
+        }
+      ]
+    }
+  ],
+  "slo_profiles": [
+    {
+      "name": "interactive",
+      "ttft_ms": 1000.0,
+      "tpot_ms": 50.0
+    },
+    {
+      "name": "edge_relaxed",
+      "ttft_ms": 2000.0,
+      "tpot_ms": 100.0
+    }
+  ],
+  "required_slo_attainment": 0.95,
+  "minimum_acceptance_rate": 1.0,
+  "feasibility_scope": "demand",
+  "measurement": {
+    "minimum_samples": 20,
+    "abort_temperature_c": 85.0
+  },
+  "quality_scope": "matched trace reconciliation; random-weight systems behavior only; not a capacity claim",
+  "protocol_scope": "legacy six-request trace versus same-budget ten-request traces; matched ten-request traces share arrival schedule and total output tokens",
+  "execution_order": "interleaved",
+  "output_dir": "data/protocol_v2/thor_capacity_trace_reconciliation_v2"
+}
