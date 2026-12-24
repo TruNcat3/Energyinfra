@@ -52,6 +52,7 @@ sudo kill -TERM <pid>
 | `fixed-work integrity gate failed` | stream 事件或 stop frame 不完整 | 不纳入结果，检查 runtime/server 日志 |
 | `Telemetry sample gap exceeds protocol limit` | tegrastats 采样间断 | 检查后台进程、采样间隔和负载；不要静默删除该 trial |
 | `llama-server startup timed out` | 服务未在期限内就绪 | 检查对应的 `server_logs/`。如果停在 `loading model`，先核对模型路径和所在文件系统 |
+| `Telemetry sample gap exceeds protocol limit` | 遥测进程被系统或 GPU profiler 暂停 | 检查 `ncu`、Nsight Compute、`TreeLauncher` 和其他 GPU profiling 进程。结束后只续跑没有结果文件的任务，不要把失败 trial 纳入汇总 |
 | `KeyError` in report | config 与 runner schema 不一致 | 创建新 protocol 目录并补齐配置字段 |
 | `lock failed` on EMC | 当前 Thor EMC 接口不接受目标值 | 使用已验证的 EMC 候选，记录 actual/configured 值 |
 
@@ -72,6 +73,8 @@ tail -f "$log"
 复制时可以重复运行 `ls -lah` 查看隐藏临时文件的大小。等待日志出现 `"status": "staged"` 再启动实验。
 
 `stage` 按归档清单校验 SHA-256，缺少对应记录时读取归档计算校验值。通过校验后才把临时文件替换到目标路径，保留原文件修改时间。复制失败时原路径和 NAS 归档保持不变。v3 的 `run` 会在后台启动前检查冻结路径，拒绝模型软链接和 NFS、SMB 等网络挂载。
+
+v3 的 `run` 还会检查整台 Thor 上的 GPU profiler。检测到 Nsight Compute 或其子进程时会在硬件控制前退出，避免 profiler 影响 VIN 采样和 CUDA 调度。
 
 如果 v3 的 `refine` 已准备好，先确认上次日志有 `hardware_restored`，再确认模型内容、路径、大小和修改时间与原实验一致。直接续跑即可，已有的有效结果会保留。
 

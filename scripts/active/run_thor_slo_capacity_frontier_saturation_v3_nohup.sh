@@ -25,6 +25,13 @@ fi
 
 cd "$ROOT"
 if [[ "$STAGE" == "run" ]]; then
+  # GPU profilers can pause/reschedule CUDA work and interrupt tegrastats.
+  # Refuse to start a campaign while a profiler is active anywhere on Thor.
+  PROFILER_PROCESSES=$(ps -eo pid=,user=,args= | awk '$3 ~ /(^|\/)(ncu|nsight-compute|nv-nsight-cu-cli|TreeLauncher)/ {print}')
+  if [[ -n "$PROFILER_PROCESSES" ]]; then
+    printf 'GPU profiler processes are active. Stop them before a power campaign:\n%s\n' "$PROFILER_PROCESSES" >&2
+    exit 3
+  fi
   # Check the actual frozen path before spawning a hardware campaign.
   "$ROOT/.venv-thor/bin/python" - "$CONFIG" "$PHASE" <<'PY'
 import json
