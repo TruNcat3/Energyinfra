@@ -14,6 +14,11 @@ class TraceSchemaCompatibilityTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             trace_name({"requests": []})
 
+    def test_resume_key_uses_generated_profile_identifier(self):
+        trace = {"profile": "coupled_stratified_10_rate_004"}
+        existing = {("native", "coupled_stratified_10_rate_004", 0)}
+        self.assertIn(("native", trace_name(trace), 0), existing)
+
 
 if __name__ == "__main__":
     unittest.main()

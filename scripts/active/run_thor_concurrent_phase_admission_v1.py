@@ -529,7 +529,7 @@ def run(config_path: Path, config: dict[str, Any], preset: str, run_dir: Path) -
         jobs = [(strategy, trace, repeat) for strategy in selected for trace in selected_traces for repeat in range(repeats)]
     else:
         raise RuntimeError(f"Unsupported execution_order: {config['execution_order']}")
-    pending = [job for job in jobs if (job[0]["name"], job[1]["name"], job[2]) not in existing]
+    pending = [job for job in jobs if (job[0]["name"], trace_name(job[1]), job[2]) not in existing]
     if not pending:
         report(config, run_dir)
         return
