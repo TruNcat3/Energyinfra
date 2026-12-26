@@ -42,6 +42,14 @@ def emit(**values: Any) -> None:
     print(json.dumps(values, sort_keys=True), flush=True)
 
 
+def trace_name(trace: dict[str, Any]) -> str:
+    """Return the stable identifier for legacy and generated trace schemas."""
+    value = trace.get("name", trace.get("profile"))
+    if not value:
+        raise KeyError("trace requires name or profile")
+    return str(value)
+
+
 def on_signal(signum: int, _frame: Any) -> None:
     global STOP
     STOP = True
@@ -503,9 +511,9 @@ def run(config_path: Path, config: dict[str, Any], preset: str, run_dir: Path) -
         selected_traces = list(config["traces"])
     else:
         trace_names = set(trace_names)
-        selected_traces = [trace for trace in config["traces"] if trace["name"] in trace_names]
+        selected_traces = [trace for trace in config["traces"] if trace_name(trace) in trace_names]
         if len(selected_traces) != len(trace_names):
-            missing = sorted(trace_names - {trace["name"] for trace in selected_traces})
+            missing = sorted(trace_names - {trace_name(trace) for trace in selected_traces})
             raise RuntimeError(f"Preset references unknown traces: {missing}")
     if not selected_traces:
         raise RuntimeError(f"Preset {preset} has no traces")
@@ -538,10 +546,11 @@ def run(config_path: Path, config: dict[str, Any], preset: str, run_dir: Path) -
                 signal.signal(signal.SIGINT, on_signal)
                 emit(event="start", preset=preset, pending_jobs=len(pending), total_jobs=len(selected) * len(selected_traces) * repeats)
                 for index, (strategy, trace, repeat) in enumerate(pending, 1):
-                    emit(event="trial_start", progress=f"{index}/{len(pending)}", strategy=strategy["name"], trace=trace["name"], repeat=repeat)
+                    name = trace_name(trace)
+                    emit(event="trial_start", progress=f"{index}/{len(pending)}", strategy=strategy["name"], trace=name, repeat=repeat)
                     initial_point = points[strategy["hardware"]]
                     applied = hw.apply(initial_point)
-                    log = run_dir / "server_logs" / f"server_{trace['name']}_{repeat}_{strategy['name']}.log"
+                    log = run_dir / "server_logs" / f"server_{name}_{repeat}_{strategy['name']}.log"
                     active_server = Server(server_binary, model, config["runtime"], strategy, log)
                     power = None
                     try:
@@ -550,9 +559,9 @@ def run(config_path: Path, config: dict[str, Any], preset: str, run_dir: Path) -
                         power = Power(run_dir / "telemetry", hardware_cfg)
                         controller = AdmissionController(hw, points, strategy)
                         measured = run_trace(active_server, trace, power, controller, config["measurement"])
-                        row = {"schema": "energyinfra-thor-concurrent-phase-admission-result-v1", "preset": preset, "strategy": strategy["name"], "label": strategy["label"], "trace": trace["name"], "repeat": repeat, "model": str(model), "model_sha256": file_hash(model), "config_sha256": file_hash(config_path), "applied_hardware": applied, **measured}
+                        row = {"schema": "energyinfra-thor-concurrent-phase-admission-result-v1", "preset": preset, "strategy": strategy["name"], "label": strategy["label"], "trace": name, "repeat": repeat, "model": str(model), "model_sha256": file_hash(model), "config_sha256": file_hash(config_path), "applied_hardware": applied, **measured}
                         append_jsonl(journal, row)
-                        emit(event="trial_complete", strategy=strategy["name"], trace=trace["name"], repeat=repeat, accepted=row["accepted"], rejected=row["rejected"], completed=row["completed_exact"], avg_power_w=row["fixed_avg_power_w"])
+                        emit(event="trial_complete", strategy=strategy["name"], trace=name, repeat=repeat, accepted=row["accepted"], rejected=row["rejected"], completed=row["completed_exact"], avg_power_w=row["fixed_avg_power_w"])
                     finally:
                         if power is not None:
                             power.close()
